@@ -4763,3 +4763,36 @@ class OddsSourcesTest(TestCase):
             self.assertEqual(odds.fetch(state, self.now + timedelta(days=8), 80), 1)   # wiki moja: jaribio jipya
         self.assertEqual(len(calls), 2)
         self.assertIn("mpango wa Highlightly", ModelReport.objects.get(key=odds.PROGRESS_KEY).data["_hali"]["sababu"])
+
+
+@override_settings(HIGHLIGHTLY_API_KEY="hl-key", API_FOOTBALL_KEY="")
+class TickBudgetTest(TestCase):
+    """Kazi za ziada za mpira hazimalizi muda wa tick: rasimu za habari lazima zipate nafasi."""
+
+    def test_extra_football_work_waits_when_the_tick_is_almost_over(self):
+        import time
+        from news import football
+        extras = ["news.enrich.run", "news.fixtures.rescan_day", "news.fixtures.refresh_results",
+                  "news.odds_api.fetch", "news.fixtures.backfill", "news.leagues.refresh_standings",
+                  "news.fixtures.read_ahead", "news.odds.fetch", "news.results.backfill"]
+        mocks = {}
+        import contextlib
+        with contextlib.ExitStack() as stack:
+            for target in extras:
+                mocks[target] = stack.enter_context(mock.patch(target, return_value=0))
+            stack.enter_context(mock.patch("news.football.schedule_due", return_value=False))
+            stack.enter_context(mock.patch("news.football.active", return_value=False))
+            stack.enter_context(mock.patch("news.backtest.due", return_value=False))
+            out = football.run(deadline=time.monotonic() + 5)          # sekunde 5 tu zimebaki
+            for target, m in mocks.items():
+                self.assertFalse(m.called, target)
+            self.assertIn("zimeahirishwa", out["detail"])
+            out = football.run(deadline=time.monotonic() + 60)         # muda wa kutosha: zinafanywa
+            self.assertTrue(mocks["news.results.backfill"].called)
+            self.assertTrue(mocks["news.odds.fetch"].called)
+            self.assertNotIn("zimeahirishwa", out["detail"])
+
+    def test_news_drafts_run_right_after_live_football(self):
+        from core.agent.jobs import JOBS
+        order = list(JOBS)
+        self.assertEqual(order.index("news_drafts"), order.index("football") + 1)
