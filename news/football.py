@@ -14,6 +14,7 @@ Kikomo cha maombi kwa siku (API_FOOTBALL_DAILY_LIMIT) kinalindwa hapa: ufunguo w
 maombi 100 tu kwa siku. Hali yote inaonekana /agent/channels/ na kwenye FootballState (Admin).
 """
 import logging
+import time
 from datetime import datetime, timedelta, timezone as dt_timezone
 
 import requests
@@ -30,6 +31,10 @@ log = logging.getLogger("news.football")
 API = "https://v3.football.api-sports.io"
 MAX_IDS = 20              # API inakubali hadi mechi 20 kwa ombi moja la `ids`
 RESERVE = 2               # maombi ya akiba yasiyotumika kamwe
+# Sekunde za tick zinazoachwa kwa kazi zinazofuata (rasimu za habari n.k.). Kazi za ziada za mpira (odds, historia
+# ya ligi, msimamo, ratiba ya kesho...) zinafanywa tu zikibaki sekunde zaidi ya hizi; zisizopata nafasi zinasubiri
+# tick inayofuata. Bila hili maombi hayo ya mtandao yalimaliza muda wote wa tick na rasimu hazikuandikwa.
+EXTRA_RESERVE = 15        # tick ya kawaida ni sekunde 20 (AGENT_TICK_BUDGET_SECONDS): ziada zinaanza ndani ya sekunde 5 za kwanza
 AFRICA = {"Algeria", "Angola", "Botswana", "Burundi", "Cameroon", "Congo", "Congo-DR", "DR Congo", "Egypt",
           "Ethiopia", "Ghana", "Ivory-Coast", "Kenya", "Libya", "Malawi", "Mali", "Morocco", "Mozambique",
           "Namibia", "Nigeria", "Rwanda", "Senegal", "South-Africa", "Sudan", "Tunisia", "Uganda", "Zambia",
@@ -711,6 +716,16 @@ def run(now=None, deadline=None, dry_run=False):
     now = now or timezone.now()
     state = _state(now)
     notes = []
+    reserve = getattr(settings, "FOOTBALL_EXTRA_RESERVE", EXTRA_RESERVE)
+    skipped = []
+
+    def spare(step):
+        """True kama muda wa tick unatosha kazi hii ya ziada; vinginevyo inaahirishwa hadi tick inayofuata."""
+        if deadline is None or time.monotonic() < deadline - reserve:
+            return True
+        skipped.append(step)
+        return False
+
     try:
         hours = getattr(settings, "API_FOOTBALL_SCHEDULE_HOURS", 6)
         if provider() == "highlightly":          # ratiba ya siku nzima ni kurasa kadhaa — mara chache
@@ -741,16 +756,16 @@ def run(now=None, deadline=None, dry_run=False):
             n = finalize(state, now)
             if n:
                 notes.append(f"matokeo ya mwisho yaliyochelewa: maombi {n}")
-            n = enrich.run(state, now)
+            n = enrich.run(state, now) if spare("ziada") else 0
             if n:
                 notes.append(f"ziada: maombi {n}")
             # Matokeo ya mechi zisizo na LIVE. Hayasubiri tena LIVE ziishe: siku zenye mechi mfululizo
             # (wikendi) hayakuwahi kufika zamu. live_interval inaacha OFFLIVE_RESERVE kwa ajili yake.
             from news import fixtures
-            n = fixtures.rescan_day(state, now, daily_limit() - state.requests)
+            n = fixtures.rescan_day(state, now, daily_limit() - state.requests) if spare("matokeo ya jana") else 0
             if n:
                 notes.append(f"matokeo ya jana (ratiba nzima): maombi {n}")
-            n = fixtures.refresh_results(state, now, daily_limit() - state.requests)
+            n = fixtures.refresh_results(state, now, daily_limit() - state.requests) if spare("matokeo ya ratiba") else 0
             if n:
                 notes.append(f"matokeo ya ratiba: maombi {n}")
             from news import leagues, results  # kurasa za ligi: ligi mpya kutoka ratiba (bure)
@@ -760,7 +775,7 @@ def run(now=None, deadline=None, dry_run=False):
                 notes.append(f"matokeo mapya ya utabiri: {n}")
             from news import odds_api           # odds za kimataifa (The Odds API — credits zake, si maombi ya Highlightly)
             try:
-                n = odds_api.fetch(now)
+                n = odds_api.fetch(now) if spare("odds (The Odds API)") else 0
                 if n:
                     notes.append(f"odds (The Odds API): maombi {n}")
             except Exception as exc:
@@ -773,29 +788,29 @@ def run(now=None, deadline=None, dry_run=False):
                 from news import odds
                 odds.waiting(now)               # Admin: kwa nini odds hazijasomwa sasa
             if not active(now):                 # siku iliyokosa ratiba kabisa si ya haraka: isubiri LIVE ziishe
-                n = fixtures.backfill(state, now, daily_limit() - state.requests)
+                n = fixtures.backfill(state, now, daily_limit() - state.requests) if spare("ratiba iliyokosekana") else 0
                 if n:
                     notes.append(f"ratiba ya siku iliyokosekana: maombi {n}")
                 # Msimamo wa ligi na ratiba ya kesho: maombi yakiwa mengi tu, bila mechi zinazochezwa sasa
-                n = leagues.refresh_standings(state, now, daily_limit() - state.requests)
+                n = leagues.refresh_standings(state, now, daily_limit() - state.requests) if spare("msimamo") else 0
                 if n:
                     notes.append(f"msimamo wa ligi: maombi {n}")
-                n = fixtures.read_ahead(state, now, daily_limit() - state.requests)
+                n = fixtures.read_ahead(state, now, daily_limit() - state.requests) if spare("ratiba ya kesho") else 0
                 if n:
                     notes.append(f"ratiba ya kesho: maombi {n}")
                 from news import odds           # odds za kampuni za kubeti (kulinganisha na utabiri)
-                n = odds.fetch(state, now, daily_limit() - state.requests)
+                n = odds.fetch(state, now, daily_limit() - state.requests) if spare("odds za kampuni") else 0
                 if n:
                     notes.append(f"odds za kampuni: maombi {n}")
                 from news import backtest       # kipimo cha uaminifu wa utabiri: mara moja kwa wiki (bure)
-                if backtest.due(now):
+                if backtest.due(now) and spare("backtest"):
                     try:
                         rep = backtest.run(days=90, now=now)
                         notes.append(f"backtest ya utabiri: mechi {rep.get('tested', 0)}")
                     except Exception as exc:
                         log.warning("backtest failed: %s", exc)
                 # Historia ya misimu ya ligi (utabiri) — mwisho kabisa, kwa maombi ya ziada tu
-                n = results.backfill(state, now, daily_limit() - state.requests)
+                n = results.backfill(state, now, daily_limit() - state.requests) if spare("historia ya utabiri") else 0
                 if n:
                     notes.append(f"historia ya utabiri: maombi {n}")
         if state.error:
@@ -812,5 +827,7 @@ def run(now=None, deadline=None, dry_run=False):
         state.save(update_fields=["error", "requests", "remaining"])
         out["failed"] = 1
         notes.append(f"kosa: {exc}")
+    if skipped:
+        notes.append("muda wa tick: zimeahirishwa " + ", ".join(skipped))
     out["detail"] = "; ".join(notes) or "hakuna kazi"
     return out

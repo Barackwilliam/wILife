@@ -191,6 +191,9 @@ def run_news_requests(now=None, deadline=None, dry_run=False):
 JOBS = {
     "schedule_reminders": run_schedule_reminders,
     "football": run_football,          # mechi zinazochezwa sasa — muda ni muhimu
+    # Rasimu za habari mapema: kazi za video/WhatsApp zinazofuata hazipimi muda wa tick, na zikitangulia
+    # zilimaliza sekunde zote kabla rasimu hazijaandikwa. Nje ya saa za kuandika inarudi papo hapo.
+    "news_drafts": run_news_drafts,
     "football_video": run_football_video,   # video za magoli (ScoreBat)
     "football_youtube": run_football_youtube,   # video za chaneli rasmi za YouTube (Admin -> Video channels)
     "soka360": run_soka360,            # WhatsApp Channel: video za matokeo + highlights rasmi, posti 1 kwa tick
@@ -202,7 +205,6 @@ JOBS = {
     "savings_watch": run_savings_watch,
     "news_requests": run_news_requests,
     "news_photos": run_news_photos,
-    "news_drafts": run_news_drafts,
     "expire_approvals": run_expire_approvals,
     "football_digest": run_football_digest,   # mwisho: inatumia muda uliobaki wa tick
 }
