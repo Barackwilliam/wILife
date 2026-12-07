@@ -1,3 +1,4 @@
+import logging
 from collections import Counter
 from datetime import timedelta
 from functools import wraps
@@ -6,6 +7,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.staticfiles import finders
+from django.core.cache import caches
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
@@ -24,6 +26,7 @@ from news.writer import enabled as writer_enabled
 from news.models import CATEGORY_BLURBS, Article, Category, JamiiTekService, NewsBatch
 
 LIGHT = ("cover_png", "cover_thumb")
+logger = logging.getLogger("news")
 
 
 def _published():
@@ -670,30 +673,59 @@ def live_action(request, pk):
     return redirect(item.get_absolute_url() + "#live")
 
 
-@cache_control(public=True, max_age=604800, immutable=True)
-def cover(request, pk):
-    item = get_object_or_404(Article.objects.only("cover_png", "cover_image", "status"), pk=pk)
+COVER_CACHE_SECONDS = 30 * 86400
+_COVER_TYPES = {b"\x89PNG": "image/png", b"RIFF": "image/webp"}
+
+
+def _image_type(data):
+    return _COVER_TYPES.get(bytes(data[:4]), "image/jpeg")
+
+
+def _cover_response(item, kind):
+    """
+    Picha bila bucket: cache ya diski ya Render -> nakala ya database -> kuchora sasa hivi.
+    Inakaa kwenye cache ("covers") ili database na Pillow zisiguswe kwa kila msomaji.
+    """
+    stamp = int(item.updated_at.timestamp()) if item.updated_at else 0
+    key = f"cover:{kind}:{item.pk}:{stamp}"
+    store = caches["covers"]
+    data = store.get(key)
+    if data is None:
+        png, thumb = Article.objects.filter(pk=item.pk).values_list("cover_png", "cover_thumb").first()
+        data = png if kind == "og" else (thumb or png)
+        if not data:
+            try:
+                png, thumb = item.make_cover()
+            except Exception as exc:          # nembo za mechi hazikupatikana — sanaa ya kawaida
+                logger.warning("cover %s failed, plain art instead: %s", item.pk, exc)
+                png, thumb = item.make_cover(use_match=False)
+            data = png if kind == "og" else thumb
+        data = bytes(data)
+        store.set(key, data, COVER_CACHE_SECONDS)
+    return HttpResponse(data, content_type=_image_type(data))
+
+
+def _cover_item(request, pk):
+    item = get_object_or_404(Article.objects.defer("body", *LIGHT), pk=pk)
     if item.status != "published" and not request.user.is_staff:
         raise Http404
-    if item.cover_image:
+    return item
+
+
+@cache_control(public=True, max_age=604800, immutable=True)
+def cover(request, pk):
+    item = _cover_item(request, pk)
+    if Article._file_ok(item.cover_image):
         return redirect(item.cover_image.url, permanent=True)
-    if not item.cover_png:
-        raise Http404
-    return HttpResponse(bytes(item.cover_png), content_type="image/png")
+    return _cover_response(item, "og")
 
 
 @cache_control(public=True, max_age=604800, immutable=True)
 def cover_thumb(request, pk):
-    item = get_object_or_404(Article.objects.only("cover_thumb", "cover_art", "cover_png", "status"), pk=pk)
-    if item.status != "published" and not request.user.is_staff:
-        raise Http404
-    if item.cover_art:
+    item = _cover_item(request, pk)
+    if Article._file_ok(item.cover_art):
         return redirect(item.cover_art.url, permanent=True)
-    if item.cover_thumb:
-        return HttpResponse(bytes(item.cover_thumb), content_type="image/webp")
-    if item.cover_png:
-        return HttpResponse(bytes(item.cover_png), content_type="image/png")
-    raise Http404
+    return _cover_response(item, "art")
 
 
 @public_page

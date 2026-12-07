@@ -216,23 +216,26 @@ class Article(models.Model):
                 tags.append((tag, key))
         return tags[:6]
 
-    def render_cover(self):
-        """Generate both images; store them in the bucket if configured, else in the database."""
+    def make_cover(self, use_match=True):
+        """(png ya kushirikisha, webp ya kadi) za mfumo kwa habari hii. Haihifadhi chochote."""
         from news import covers
         from news.pipeline import swahili_date
         when = self.published_at or self.created_at or timezone.now()
         day = swahili_date(timezone.localtime(when).date())
         seed = self.pk or 0
-        if self.cover_original:   # mhariri amepakia picha yake — usiifunike
-            return
-        match = getattr(self, "match", None) if self.pk else None
+        match = getattr(self, "match", None) if (self.pk and use_match) else None
         if match and match.fixture_id:   # mechi ya API-Football: nembo halisi za timu, si sanaa ya mfumo
             from news.football import match_cover
-            self.store_cover(*match_cover(match))
-            return
+            return match_cover(match)
         png = covers.render(self.title, self.category, day, seed=seed)
         art = covers.thumbnail(covers.render(self.title, self.category, day, seed=seed, with_title=False))
-        self.store_cover(png, art)
+        return png, art
+
+    def render_cover(self):
+        """Generate both images; store them in the bucket if configured, else in the database."""
+        if self.cover_original:   # mhariri amepakia picha yake — usiifunike
+            return
+        self.store_cover(*self.make_cover())
 
     def store_cover(self, png, art):
         if getattr(settings, "USE_SUPABASE_STORAGE", False):
@@ -243,24 +246,30 @@ class Article(models.Model):
         else:
             self.cover_png, self.cover_thumb = png, art
 
+    @staticmethod
+    def _file_ok(fieldfile):
+        """File la picha lipo na linapatikana? Kwa MEDIA_FILES_OFFLINE=true anwani zote za picha zinaelekea
+        views za Django (news.views.cover / cover_thumb), kwa hiyo hakuna ombi linalofika bucket."""
+        return bool(fieldfile) and not getattr(settings, "MEDIA_FILES_OFFLINE", False)
+
     @property
     def art_url(self):
         """On-site image (text-free WebP)."""
-        if self.cover_art:
+        if self._file_ok(self.cover_art):
             return self.cover_art.url
         return reverse("news:cover_thumb", args=[self.pk]) + self._cover_version
 
     @property
     def srcset(self):
         """'url 1200w, url-hd 2400w' — tupu kama hakuna toleo la HD."""
-        if self.cover_hd and self.photo_hd_width:
+        if self._file_ok(self.cover_hd) and self.photo_hd_width:
             return f"{self.art_url} 1200w, {self.cover_hd.url} {self.photo_hd_width}w"
         return ""
 
     @property
     def og_url(self):
         """Share/Discover image (PNG with headline). May be relative — use |abs_url in templates."""
-        if self.cover_image:
+        if self._file_ok(self.cover_image):
             return self.cover_image.url
         return reverse("news:cover", args=[self.pk]) + self._cover_version
 
