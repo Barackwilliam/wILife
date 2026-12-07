@@ -68,7 +68,7 @@ python -m venv venv && source venv/bin/activate && pip install -r requirements.t
 cp env.example.txt .env   # jaza values halisi
 python manage.py migrate && python manage.py runserver
 docker build -t wilife . && docker run --env-file .env -p 8000:8000 wilife   # kama production
-python manage.py collectstatic --noinput && python manage.py test core news   # inahitaji Postgres (DB_* lazima ziwekwe)
+python manage.py collectstatic --noinput && python manage.py test core news   # inahitaji Postgres; bila collectstatic tests nyingi za news zinaanguka
 python manage.py storage_cleanup [--delete] [--shrink-originals]   # safisha bucket ya picha (bila --delete ni dry-run)
 python manage.py run_agent_tick   # tick moja ya agent kwa mkono
 ```
@@ -84,7 +84,7 @@ Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha 
 - LLM: `GROQ_API_KEY`, `GROQ_MODEL`, `GEMINI_API_KEY`, `NEWS_MODEL`
 - Habari: `NEWS_ENABLED`, `NEWS_DRAFT_HOUR`, `NEWS_FEEDS`, `INDEXNOW_KEY`, `SOCIAL_LINKS`, `NEWS_CACHE_SECONDS`
 - Soka: `API_FOOTBALL_KEY`, `HIGHLIGHTLY_API_KEY`, `ODDS_API_KEY`, `SCOREBAT_TOKEN`, `YOUTUBE_API_KEY`, `SOKA360_*`, `FOOTBALL_*`
-- Storage: `SUPABASE_BUCKET_NAME`, `SUPABASE_S3_*`
+- Storage: `SUPABASE_BUCKET_NAME`, `SUPABASE_S3_*`, `MEDIA_FILES_OFFLINE` (true = bucket imezimwa, picha zinachorwa na Django), `COVER_CACHE_MAX_ENTRIES`
 - JamiiTek: `JAMIITEK_URL`, `JAMIITEK_TOKEN`, `JAMIITEK_DB_DSN`, `JAMIITEK_WHATSAPP`, `JAMIITEK_EMAIL`
 
 ## 🧭 Maamuzi muhimu
@@ -95,6 +95,7 @@ Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha 
 - Habari hazionekani hadharani mpaka mmiliki aidhinishe batch ("OK 1234" kwa WhatsApp/Telegram au ukurasa wa staff), ili kudhibiti ubora wa maudhui ya AI.
 - Features nyingi za agent zimezimwa kwa default na zinawashwa kwa env vars, kwa mpangilio wa `ENABLE_GUIDE.md`.
 - Files za bucket hazifutwi zikitengenezwa upya (`AWS_S3_FILE_OVERWRITE=False`), kwa hiyo `storage_cleanup` ndiyo inafuta yatima; files mapya kuliko saa 24 hayaguswi.
+- `MEDIA_FILES_OFFLINE=true` inazima bucket na picha zote zinachorwa na Django (`news/views.py` `_cover_response`), kisha zinakaa kwenye cache ya disk `covers`, kwa sababu Supabase Storage ikifungwa site isikose picha na egress ya picha isipite Supabase.
 - Matumizi ya API za soka yana mipaka ya kila siku (`*_DAILY_LIMIT`, `*_PER_DAY`), kwa sababu tunatumia plans za bure/basic.
 
 ## 📐 Conventions
@@ -112,17 +113,19 @@ Imekamilika:
 - Soka360: live, mechi za leo, matokeo, crests, video za matokeo, utabiri Dixon–Coles + Elo na backtest, odds (The Odds API + odds za mhariri kwenye Admin)
 
 - Amri `storage_cleanup`: inaonyesha/inafuta files za bucket zisizotumika na kupunguza picha asili nzito
+- Hali ya `MEDIA_FILES_OFFLINE`: picha za habari zinatoka Render (zinachorwa mara moja, zinakaa kwenye cache)
 
 Inaendelea:
 - Kupunguza matumizi ya Supabase (free plan imepitwa: egress na file storage)
 
 ## 🐛 Bugs zinazojulikana
-- Supabase free plan imepitwa (egress > 5 GB, storage > 1 GB): huduma zimesimamishwa mpaka upgrade au cycle mpya.
-- Tests nyingi za `news` zinaanguka bila `collectstatic` (manifest ya WhiteNoise haipo).
+- Supabase free plan imepitwa (egress > 5 GB, storage > 1 GB): Storage inajibu 402 mpaka cycle mpya (02 Jan 2027); database bado inafanya kazi.
+- Kwa `MEDIA_FILES_OFFLINE=true`, picha zilizopakiwa na mhariri hazionekani (cover ya mfumo inaonyeshwa), na usipakie picha mpya kupitia Admin: zinaenda disk ya Render inayofutwa kila deploy.
 
 ## 🎯 Hatua zinazofuata (kwa kipaumbele)
-1. Huduma zikirudi: endesha `storage_cleanup` (dry-run, kisha `--delete`, kisha `--shrink-originals --delete`)
-2. Picha zijazo ziwe nyepesi: covers za mfumo JPEG/WebP badala ya PNG, futa picha ya zamani ikitengenezwa upya
-3. Hamisha picha kwenda Cloudflare R2 (egress bure, 10 GB) ili egress ya Supabase ibaki ya database tu
+1. Render: weka `MEDIA_FILES_OFFLINE=true` ili picha zirudi
+2. Huduma zikirudi: endesha `storage_cleanup` (dry-run, kisha `--delete`, kisha `--shrink-originals --delete`)
+3. Picha zijazo ziwe nyepesi: covers za mfumo JPEG/WebP badala ya PNG, futa picha ya zamani ikitengenezwa upya
+4. Mahali pa kudumu pa picha bila kadi (R2 inaomba kadi) ili egress ya Supabase ibaki ya database tu
 
 Ilisasishwa mwisho: 2026-12-08

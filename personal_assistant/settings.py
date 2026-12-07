@@ -209,7 +209,11 @@ STORAGES = {
 # ---------------------------------------------------------------------------
 SUPABASE_S3_ACCESS_KEY = env("SUPABASE_S3_ACCESS_KEY", "")
 SUPABASE_S3_ENDPOINT = env("SUPABASE_S3_ENDPOINT", "")  # https://<project-ref>.supabase.co/storage/v1/s3
-USE_SUPABASE_STORAGE = env_bool("USE_SUPABASE_STORAGE", bool(SUPABASE_S3_ACCESS_KEY and SUPABASE_S3_ENDPOINT))
+# MEDIA_FILES_OFFLINE=true: files za picha hazipatikani (mf. Supabase imefungwa kwa 402). Bucket inazimwa,
+# na picha zote zinachorwa na Django (news.views.cover) badala ya kuelekeza kwenye files zilizohifadhiwa.
+MEDIA_FILES_OFFLINE = env_bool("MEDIA_FILES_OFFLINE", False)
+USE_SUPABASE_STORAGE = (env_bool("USE_SUPABASE_STORAGE", bool(SUPABASE_S3_ACCESS_KEY and SUPABASE_S3_ENDPOINT))
+                        and not MEDIA_FILES_OFFLINE)
 
 if USE_SUPABASE_STORAGE:
     AWS_ACCESS_KEY_ID = SUPABASE_S3_ACCESS_KEY
@@ -380,6 +384,12 @@ CACHES = {"default": {
     "BACKEND": "news.cache.SafeFileBasedCache",
     "LOCATION": env("CACHE_DIR", "/tmp/wilife-cache"),
     "OPTIONS": {"MAX_ENTRIES": int(env("CACHE_MAX_ENTRIES", "1500"))},
+}, "covers": {
+    # Picha za habari zinazochorwa na Django bucket ikiwa imezimwa (news.views.cover). Cache tofauti ili
+    # picha (~50-400 KB) zisiondoe nakala za kurasa. Diski ya Render inafutwa kila deploy — ni cache tu.
+    "BACKEND": "news.cache.SafeFileBasedCache",
+    "LOCATION": env("CACHE_DIR", "/tmp/wilife-cache").rstrip("/") + "-covers",
+    "OPTIONS": {"MAX_ENTRIES": int(env("COVER_CACHE_MAX_ENTRIES", "3000"))},
 }}
 # Comma-separated official profiles (Facebook, X, Instagram, YouTube, LinkedIn) — used as schema.org sameAs
 SOCIAL_LINKS = [u.strip() for u in env("SOCIAL_LINKS", "").split(",") if u.strip()]

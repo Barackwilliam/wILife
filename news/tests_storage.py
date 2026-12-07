@@ -77,3 +77,72 @@ class CommandTests(TestCase):
         call_command("storage_cleanup", "--delete", stdout=io.StringIO())
         self.bucket.delete_objects.assert_called_once_with(
             Delete={"Objects": [{"Key": "habari/zamani.png"}], "Quiet": True})
+
+
+LOCMEM = {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}
+
+
+@override_settings(USE_SUPABASE_STORAGE=False, MEDIA_FILES_OFFLINE=True,
+                   CACHES={"default": {**LOCMEM, "LOCATION": "d"}, "covers": {**LOCMEM, "LOCATION": "c"}},
+                   STORAGES={"default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+                             "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}})
+class BucketOffTests(TestCase):
+    """MEDIA_FILES_OFFLINE (Supabase imefungwa): picha zote zinatoka Django, hakuna ombi linalofika bucket."""
+
+    def setUp(self):
+        from django.utils import timezone
+        self.a = Article.objects.create(title="Picha bila bucket", slug="picha", category="tanzania",
+                                        excerpt="x", body="y", status="published", published_at=timezone.now())
+        Article.objects.filter(pk=self.a.pk).update(
+            cover_art="habari/2026/11/picha.webp", cover_image="habari/2026/11/picha-og.jpg",
+            cover_hd="habari/2026/11/picha-hd.webp", photo_hd_width=2400)
+        self.a.refresh_from_db()
+
+    def test_urls_point_to_django_not_bucket(self):
+        self.assertEqual(self.a.art_url, f"/habari/picha/{self.a.pk}-sanaa.webp")
+        self.assertEqual(self.a.og_url, f"/habari/picha/{self.a.pk}.png")
+        self.assertEqual(self.a.srcset, "")
+        page = self.client.get(self.a.get_absolute_url()).content.decode()
+        self.assertNotIn("habari/2026/11/picha", page)
+
+    def test_images_are_drawn_once_then_cached(self):
+        real = Article.make_cover
+        with mock.patch.object(Article, "make_cover", autospec=True, side_effect=real) as made:
+            r = self.client.get(self.a.art_url)
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r["Content-Type"], "image/webp")
+            self.assertIn("immutable", r["Cache-Control"])
+            self.client.get(self.a.art_url)
+            self.assertEqual(made.call_count, 1)
+            og = self.client.get(self.a.og_url)
+            self.assertEqual(og["Content-Type"], "image/png")
+            self.assertTrue(og.content.startswith(b"\x89PNG"))
+
+    def test_database_copy_is_used_before_drawing(self):
+        Article.objects.filter(pk=self.a.pk).update(cover_png=b"\x89PNG db")
+        with mock.patch.object(Article, "make_cover") as made:
+            r = self.client.get(self.a.og_url)
+        self.assertEqual(r.content, b"\x89PNG db")
+        made.assert_not_called()
+
+    def test_match_cover_failure_falls_back_to_plain_art(self):
+        real = Article.make_cover
+
+        def flaky(self, use_match=True):
+            if use_match:
+                raise RuntimeError("nembo hazipatikani")
+            return real(self, use_match=False)
+
+        with mock.patch.object(Article, "make_cover", autospec=True, side_effect=flaky):
+            r = self.client.get(self.a.art_url)
+        self.assertEqual(r.status_code, 200)
+
+    def test_drafts_stay_hidden(self):
+        Article.objects.filter(pk=self.a.pk).update(status="draft")
+        self.assertEqual(self.client.get(self.a.art_url).status_code, 404)
+
+    def test_files_used_again_when_back_online(self):
+        self.assertFalse(Article._file_ok(self.a.cover_art))
+        with self.settings(MEDIA_FILES_OFFLINE=False):
+            self.assertTrue(Article._file_ok(self.a.cover_art))
+            self.assertIn("2400w", self.a.srcset)
