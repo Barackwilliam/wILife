@@ -68,7 +68,8 @@ python -m venv venv && source venv/bin/activate && pip install -r requirements.t
 cp env.example.txt .env   # jaza values halisi
 python manage.py migrate && python manage.py runserver
 docker build -t wilife . && docker run --env-file .env -p 8000:8000 wilife   # kama production
-python manage.py test core news   # inahitaji Postgres (DB_* lazima ziwekwe)
+python manage.py collectstatic --noinput && python manage.py test core news   # inahitaji Postgres (DB_* lazima ziwekwe)
+python manage.py storage_cleanup [--delete] [--shrink-originals]   # safisha bucket ya picha (bila --delete ni dry-run)
 python manage.py run_agent_tick   # tick moja ya agent kwa mkono
 ```
 
@@ -93,6 +94,7 @@ Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha 
 - Agent anafanya kazi kwa "ticks" fupi zinazoitwa na pinger ya nje (`/agent/tick/`), kwa sababu Render haina cron/worker ya bure; kila tick inarekodiwa kwenye `AgentRun`.
 - Habari hazionekani hadharani mpaka mmiliki aidhinishe batch ("OK 1234" kwa WhatsApp/Telegram au ukurasa wa staff), ili kudhibiti ubora wa maudhui ya AI.
 - Features nyingi za agent zimezimwa kwa default na zinawashwa kwa env vars, kwa mpangilio wa `ENABLE_GUIDE.md`.
+- Files za bucket hazifutwi zikitengenezwa upya (`AWS_S3_FILE_OVERWRITE=False`), kwa hiyo `storage_cleanup` ndiyo inafuta yatima; files mapya kuliko saa 24 hayaguswi.
 - Matumizi ya API za soka yana mipaka ya kila siku (`*_DAILY_LIMIT`, `*_PER_DAY`), kwa sababu tunatumia plans za bure/basic.
 
 ## 📐 Conventions
@@ -109,13 +111,18 @@ Imekamilika:
 - Tovuti ya habari: drafts za kila siku, idhini ya batch, SEO (sitemaps, RSS, IndexNow), covers za picha
 - Soka360: live, mechi za leo, matokeo, crests, video za matokeo, utabiri Dixon–Coles + Elo na backtest, odds (The Odds API + odds za mhariri kwenye Admin)
 
+- Amri `storage_cleanup`: inaonyesha/inafuta files za bucket zisizotumika na kupunguza picha asili nzito
+
 Inaendelea:
-- Hakuna kazi iliyo nusu kwa sasa.
+- Kupunguza matumizi ya Supabase (free plan imepitwa: egress na file storage)
 
 ## 🐛 Bugs zinazojulikana
-- Hakuna iliyorekodiwa bado.
+- Supabase free plan imepitwa (egress > 5 GB, storage > 1 GB): huduma zimesimamishwa mpaka upgrade au cycle mpya.
+- Tests nyingi za `news` zinaanguka bila `collectstatic` (manifest ya WhiteNoise haipo).
 
 ## 🎯 Hatua zinazofuata (kwa kipaumbele)
-- Mmiliki aamue kipaumbele kinachofuata.
+1. Huduma zikirudi: endesha `storage_cleanup` (dry-run, kisha `--delete`, kisha `--shrink-originals --delete`)
+2. Picha zijazo ziwe nyepesi: covers za mfumo JPEG/WebP badala ya PNG, futa picha ya zamani ikitengenezwa upya
+3. Hamisha picha kwenda Cloudflare R2 (egress bure, 10 GB) ili egress ya Supabase ibaki ya database tu
 
-Ilisasishwa mwisho: 2026-12-07
+Ilisasishwa mwisho: 2026-12-08
