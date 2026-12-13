@@ -1,5 +1,9 @@
 {% extends 'news/base.html' %}
 {% load static news_tags %}
+{% block title %}wILife — Habari za Leo, Mechi za Leo na Matokeo ya Soka kwa Kiswahili{% endblock %}
+{% block description %}Habari za leo za Tanzania, Afrika na Dunia kwa Kiswahili, pamoja na mechi za leo, matokeo mubashara, utabiri na video za magoli za Ligi Kuu Bara na Ulaya.{% endblock %}
+{% block og_title %}wILife — Habari za Leo na Mechi za Leo kwa Kiswahili{% endblock %}
+{% block og_description %}Habari za Tanzania, Afrika na Dunia, mechi za leo, matokeo mubashara na video za magoli, kwa Kiswahili.{% endblock %}
 {% block preload %}{% if lead %}<link rel="preload" as="image" href="{{ lead.art_url }}" fetchpriority="high">{% endif %}{% endblock %}
 {% block ticker %}{% if ticker %}
 <div class="tick"><div class="wrap"><span class="lbl">Sasa hivi</span><div class="track"><div class="run">
@@ -8,7 +12,7 @@
 </div></div></div></div>{% endif %}{% endblock %}
 
 {% block content %}
-<h1 class="sr-only">wILife — habari za leo Tanzania, Afrika na Dunia kwa Kiswahili</h1>
+<h1 class="sr-only">wILife — habari za leo, mechi za leo na matokeo ya soka Tanzania, Afrika na Dunia kwa Kiswahili</h1>
 <div id="lv-zone" data-v="{{ live_v }}">{% if live_strip %}
 <section class="ls ls-band" aria-label="LIVE sasa">
   {% hero_art %}
