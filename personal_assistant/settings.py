@@ -65,6 +65,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'news.seo.CanonicalHostRedirectMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -302,6 +303,8 @@ if not SITE_URL and CSRF_TRUSTED_ORIGINS:
     # site already trusts (prefer it over the *.onrender.com address).
     SITE_URL = next((o for o in CSRF_TRUSTED_ORIGINS if "onrender.com" not in o), CSRF_TRUSTED_ORIGINS[0])
 SITE_URL = SITE_URL.rstrip("/")
+# 301 ya *.onrender.com na domain bila www kwenda host ya SITE_URL (news/seo.py)
+CANONICAL_HOST_REDIRECT = env_bool("CANONICAL_HOST_REDIRECT", True)
 
 # ── LIVE ya kujiendesha: mechi za kimataifa (news/football.py) ──
 # Ufunguo kutoka dashboard.api-football.com (api-sports.io). Tupu = imezimwa.

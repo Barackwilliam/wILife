@@ -75,7 +75,7 @@ python manage.py run_agent_tick   # tick moja ya agent kwa mkono
 
 ## 🔑 Environment variables
 Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha kamili na maelezo: `env.example.txt`.
-- Django: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `SITE_URL`
+- Django: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `SITE_URL`, `CANONICAL_HOST_REDIRECT` (default true)
 - Database: `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_CONN_MAX_AGE`
 - Agent: `AGENT_TICK_TOKEN` (header `X-Agent-Token` kwa `/agent/tick/`), `AGENT_ENABLED`, `AGENT_SELF_CHANNEL`, `AGENT_OWNER_NUMBERS`, `AGENT_DEFAULT_RECIPIENT`, `AGENT_*`
 - WhatsApp: `WHATSAPP_ENABLED`, `WHATSAPP_PROVIDER`, `WHATSAPP_BRIDGE_KEY`, `WHATSAPP_BRIDGE_URL`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_CHANNEL`
@@ -97,6 +97,8 @@ Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha 
 - Files za bucket hazifutwi zikitengenezwa upya (`AWS_S3_FILE_OVERWRITE=False`), kwa hiyo `storage_cleanup` ndiyo inafuta yatima; files mapya kuliko saa 24 hayaguswi.
 - `MEDIA_FILES_OFFLINE=true` inazima bucket na picha zote zinachorwa na Django (`news/views.py` `_cover_response`), kisha zinakaa kwenye cache ya disk `covers`, kwa sababu Supabase Storage ikifungwa site isikose picha na egress ya picha isipite Supabase.
 - Matumizi ya API za soka yana mipaka ya kila siku (`*_DAILY_LIMIT`, `*_PER_DAY`), kwa sababu tunatumia plans za bure/basic.
+
+- Anwani zote zisizo `SITE_URL` (*.onrender.com, wlife.online bila www) zinapata 301 kwenda www (`news/seo.py` `CanonicalHostRedirectMiddleware`), GET/HEAD tu, isipokuwa `/agent/`, `/healthz/` na localhost, ili Google ione anwani moja na webhooks/bridge zisivunjike.
 
 ## 📐 Conventions
 - Naming: snake_case kwa Python, PascalCase kwa models/classes, URLs za `news` kwa Kiswahili (`habari/`, `mechi-za-leo/`, `matokeo-ya-jana/`).

@@ -545,16 +545,44 @@ class SeoAuditTests(TestCase):
             category="tanzania", excerpt="Muhtasari wa mpango", body="Aya.",
             status="published", published_at=timezone.now())
 
+    @override_settings(CANONICAL_HOST_REDIRECT=False)
     def test_canonical_and_jsonld_use_official_domain(self):
         body = self.client.get(self.a.get_absolute_url(), HTTP_HOST="wilife.onrender.com").content.decode()
         self.assertIn(f'<link rel="canonical" href="https://www.wlife.online{self.a.get_absolute_url()}"', body)
         self.assertNotIn("onrender.com", body)
 
+    @override_settings(CANONICAL_HOST_REDIRECT=False)
     def test_robots_and_sitemaps_use_official_domain(self):
         for url in ("/robots.txt", "/sitemap.xml", "/news-sitemap.xml"):
             body = self.client.get(url, HTTP_HOST="wilife.onrender.com").content.decode()
             self.assertIn("https://www.wlife.online/", body, url)
             self.assertNotIn("onrender.com", body, url)
+
+    def test_other_hosts_301_to_official_domain(self):
+        for host in ("wilife-8jff.onrender.com", "wlife.online"):
+            r = self.client.get("/habari/?page=2", HTTP_HOST=host)
+            self.assertEqual(r.status_code, 301, host)
+            self.assertEqual(r["Location"], "https://www.wlife.online/habari/?page=2")
+        r = self.client.head("/robots.txt", HTTP_HOST="wlife.online")
+        self.assertEqual(r.status_code, 301)
+
+    def test_official_host_and_internal_calls_are_not_redirected(self):
+        self.assertEqual(self.client.get("/robots.txt", HTTP_HOST="www.wlife.online").status_code, 200)
+        self.assertEqual(self.client.get("/robots.txt", HTTP_HOST="127.0.0.1:8000").status_code, 200)
+        self.assertEqual(self.client.get("/robots.txt", HTTP_HOST="localhost").status_code, 200)
+        # webhooks, pinger ya agent na health check zinabaki kwenye anwani ya Render
+        self.assertNotEqual(self.client.post("/agent/telegram/", HTTP_HOST="wilife-8jff.onrender.com").status_code, 301)
+        self.assertNotEqual(self.client.get("/agent/tick/", HTTP_HOST="wilife-8jff.onrender.com").status_code, 301)
+        self.assertNotEqual(self.client.get("/healthz/", HTTP_HOST="wilife-8jff.onrender.com").status_code, 301)
+        self.assertNotEqual(self.client.post("/habari/", HTTP_HOST="wlife.online").status_code, 301)
+
+    @override_settings(SITE_URL="https://wilife-8jff.onrender.com")
+    def test_never_redirects_towards_render_address(self):
+        self.assertEqual(self.client.get("/robots.txt", HTTP_HOST="www.wlife.online").status_code, 200)
+
+    def test_home_title_covers_news_and_football(self):
+        self.assertContains(self.client.get("/"),
+                            "<title>wILife — Habari za Leo, Mechi za Leo na Matokeo ya Soka kwa Kiswahili</title>")
 
     def test_paginated_pages_are_self_canonical(self):
         for i in range(30):

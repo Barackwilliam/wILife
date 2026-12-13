@@ -59,7 +59,7 @@ def google_news_url(query, days=2):
 
 DEFAULT_FEEDS["michezo"] = [google_news_url(SPORTS_QUERY, 1)]
 
-USER_AGENT = "wILifeHabariBot/1.0 (+https://wilife.onrender.com)"
+USER_AGENT = "wILifeHabariBot/1.0 (+https://www.wlife.online)"
 _TAG = re.compile(r"<[^>]+>")
 
 
