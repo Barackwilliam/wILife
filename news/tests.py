@@ -4867,3 +4867,45 @@ class MatchPagesStayInSportsTest(TestCase):
         r = self.client.get("/")
         self.assertIsNotNone(r.context["lead"])
         self.assertEqual(self.client.get("/habari/tanzania/").status_code, 200)
+
+
+class HeavyImagesStayOutOfQueriesTest(TestCase):
+    """Picha zilizo ndani ya database (bucket imezimwa) zisisomwe na kila query: egress ya Supabase."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        from news.models import LiveMatch
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.a = Article.objects.create(title="Mechi nzito", category="dunia", excerpt="E", body="Aya.",
+                                        status="published", published_at=timezone.now() - timedelta(hours=1),
+                                        origin="football", cover_png=b"P" * 1000, cover_thumb=b"T" * 1000)
+        self.m = LiveMatch.objects.create(article=self.a, fixture_id=77, home="Simba", away="Yanga",
+                                          kickoff=timezone.now())
+
+    def _blob_selects(self, fn):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        with CaptureQueriesContext(connection) as ctx:
+            fn()
+        return [q["sql"] for q in ctx.captured_queries
+                if q["sql"].startswith("SELECT") and "cover_png" in q["sql"].split(" FROM ")[0]]
+
+    def test_common_queries_skip_image_bytes(self):
+        from news.models import LiveMatch
+        self.assertEqual(self._blob_selects(lambda: list(Article.objects.all())), [])
+        self.assertEqual(self._blob_selects(lambda: list(Article.published.all())), [])
+        self.assertEqual(self._blob_selects(lambda: list(LiveMatch.objects.select_related("article"))), [])
+        self.assertEqual(self._blob_selects(lambda: LiveMatch.objects.get(pk=self.m.pk).article.title), [])
+        for url in ("/sitemap.xml", "/rss/", "/", "/live/"):
+            self.assertEqual(self._blob_selects(lambda u=url: self.client.get(u)), [], url)
+
+    def test_image_bytes_still_served_and_saved(self):
+        self.assertEqual(bytes(Article.objects.get(pk=self.a.pk).cover_thumb), b"T" * 1000)   # ombi la wazi
+        with self.settings(MEDIA_FILES_OFFLINE=True):
+            self.assertEqual(self.client.get(f"/habari/picha/{self.a.pk}-sanaa.webp").content, b"T" * 1000)
+        a = Article.objects.get(pk=self.a.pk)
+        a.cover_png, a.title = b"N" * 10, "Mechi mpya"
+        a.save()
+        png, thumb, title = Article.objects.filter(pk=a.pk).values_list("cover_png", "cover_thumb", "title").get()
+        self.assertEqual((bytes(png), bytes(thumb), title), (b"N" * 10, b"T" * 1000, "Mechi mpya"))

@@ -91,9 +91,32 @@ def cover_path(instance, filename):
     return f"habari/{when:%Y/%m}/{filename}"
 
 
-class PublishedManager(models.Manager):
+# Picha zilizohifadhiwa ndani ya database (bucket ikiwa imezimwa) ni nzito: ~0.5 MB kwa habari.
+# Zikisomwa kwa kila query (tick ya kila dakika, sitemap, RSS) zilifanya egress ya database ya
+# Supabase ifike GB 10+ kwa siku kuanzia Dec 8, 2026. Kwa hiyo hazisomwi isipokuwa zikiombwa wazi
+# (news.views._cover_response inatumia values_list). Kuzisoma kwenye instance bado kunafanya kazi
+# (query moja ya ziada), na save() inahifadhi tu sehemu zilizosomwa au kubadilishwa.
+HEAVY_FIELDS = ("cover_png", "cover_thumb")
+
+
+class LightManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().defer(*HEAVY_FIELDS)
+
+
+class PublishedManager(LightManager):
     def get_queryset(self):
         return super().get_queryset().filter(status="published", published_at__lte=timezone.now())
+
+
+class LightArticleQuerySet(models.QuerySet):
+    """Kwa models zenye kiungo cha Article: select_related("article") isilete picha nzito."""
+
+    def select_related(self, *fields):
+        qs = super().select_related(*fields)
+        if "article" in fields:
+            qs = qs.defer(*(f"article__{f}" for f in HEAVY_FIELDS))
+        return qs
 
 
 class Author(models.Model):
@@ -174,15 +197,23 @@ class Article(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     published_at = models.DateTimeField(null=True, blank=True, db_index=True)
 
-    objects = models.Manager()
+    objects = LightManager()
     published = PublishedManager()
 
     class Meta:
+        base_manager_name = "objects"      # live_match.article na update.article nazo zisilete picha
         ordering = ["-published_at", "-created_at"]
         indexes = [models.Index(fields=["status", "category", "-published_at"])]
 
     def __str__(self):
         return self.title
+
+    def refresh_from_db(self, using=None, fields=None, from_queryset=None):
+        # Meneja wa msingi huacha picha; hapa tunasoma upya kila sehemu iliyokuwa
+        # imepakiwa, picha zikiwemo, ili refresh isiache bytes za zamani.
+        if fields is None and from_queryset is None:
+            from_queryset = models.QuerySet(model=type(self))
+        return super().refresh_from_db(using=using, fields=fields, from_queryset=from_queryset)
 
     def save(self, *args, **kwargs):
         if not self.slug:
@@ -355,6 +386,7 @@ class NewsRequest(models.Model):
     watch_hours = models.PositiveSmallIntegerField(default=6)
     attempts = models.PositiveSmallIntegerField(default=0)
     article = models.ForeignKey(Article, null=True, blank=True, on_delete=models.SET_NULL, related_name="requests")
+    objects = LightArticleQuerySet.as_manager()
     approval = models.ForeignKey("core.ApprovalRequest", null=True, blank=True, on_delete=models.SET_NULL)
     error = models.TextField(blank=True, default="")
     found = models.PositiveSmallIntegerField(default=0, help_text="Vyanzo vilivyopatikana")
@@ -373,6 +405,7 @@ class NewsRequest(models.Model):
 class LiveUpdate(models.Model):
     """Sasisho moja la habari ya LIVE (goli, kadi, tamko…). Mpya juu."""
     article = models.ForeignKey(Article, on_delete=models.CASCADE, related_name="live_updates")
+    objects = LightArticleQuerySet.as_manager()
     label = models.CharField(max_length=20, blank=True, help_text="Mf. 45' au 14:30")
     kind = models.CharField(max_length=10, blank=True, default="",
                             help_text="goal / card / red / sub / var / whistle — ikoni kwenye ukurasa")
@@ -403,6 +436,7 @@ class LiveMatch(models.Model):
     OFF = {"PST", "CANC", "ABD", "AWD", "WO"}
 
     article = models.OneToOneField(Article, on_delete=models.CASCADE, related_name="match")
+    objects = LightArticleQuerySet.as_manager()
     fixture_id = models.BigIntegerField(null=True, blank=True, unique=True,
                                         help_text="Namba ya mechi kwa mtoaji wa data (tupu = mechi ya mhariri)")
     provider = models.CharField(max_length=12, blank=True, default="api-football",
