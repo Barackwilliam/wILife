@@ -379,6 +379,7 @@ JAMIITEK_EMAIL = env("JAMIITEK_EMAIL", "")
 JAMIITEK_SITE = (env("JAMIITEK_SITE", "") or JAMIITEK_URL or "https://www.jamiitek.com").rstrip("/")
 INDEXNOW_KEY = env("INDEXNOW_KEY", "")              # any 8–128 hex chars; served at /<key>.txt
 NEWS_CACHE_SECONDS = int(env("NEWS_CACHE_SECONDS", "300"))
+FIXTURE_SITEMAP_DAYS = int(env("FIXTURE_SITEMAP_DAYS", "7"))       # siku za mechi kwenye sitemap.xml (news/sitemaps.py)
 # Cache moja kwa worker zote za gunicorn (kurasa za wageni, vizuizi vya kazi): faili kwenye diski ya seva.
 # Kila worker ikiwa na cache yake (LocMem — chaguo la Django), nakala ya ukurasa ilitengenezwa mara mbili.
 # SafeFileBasedCache: diski ikijaa, tovuti inaendelea bila cache badala ya kila ukurasa kuwa 500.

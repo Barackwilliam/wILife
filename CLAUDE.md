@@ -75,7 +75,7 @@ python manage.py run_agent_tick   # tick moja ya agent kwa mkono
 
 ## 🔑 Environment variables
 Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha kamili na maelezo: `env.example.txt`.
-- Django: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `SITE_URL`, `CANONICAL_HOST_REDIRECT` (default true)
+- Django: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `SITE_URL`, `CANONICAL_HOST_REDIRECT` (default true), `FIXTURE_SITEMAP_DAYS`
 - Database: `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_CONN_MAX_AGE`
 - Agent: `AGENT_TICK_TOKEN` (header `X-Agent-Token` kwa `/agent/tick/`), `AGENT_ENABLED`, `AGENT_SELF_CHANNEL`, `AGENT_OWNER_NUMBERS`, `AGENT_DEFAULT_RECIPIENT`, `AGENT_*`
 - WhatsApp: `WHATSAPP_ENABLED`, `WHATSAPP_PROVIDER`, `WHATSAPP_BRIDGE_KEY`, `WHATSAPP_BRIDGE_URL`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_CHANNEL`
@@ -99,6 +99,7 @@ Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha 
 - Matumizi ya API za soka yana mipaka ya kila siku (`*_DAILY_LIMIT`, `*_PER_DAY`), kwa sababu tunatumia plans za bure/basic.
 
 - Anwani zote zisizo `SITE_URL` (*.onrender.com, wlife.online bila www) zinapata 301 kwenda www (`news/seo.py` `CanonicalHostRedirectMiddleware`), GET/HEAD tu, isipokuwa `/agent/`, `/healthz/` na localhost, ili Google ione anwani moja na webhooks/bridge zisivunjike.
+- `sitemap.xml` ina kurasa zenye thamani tu: mechi za siku `FIXTURE_SITEMAP_DAYS` (7) za ligi zilizochaguliwa, bila video (ziko `video-sitemap.xml`) wala waandishi, kwa sababu Google inapita mara chache na kurasa 1,000+ zilibaki "Discovered - not indexed".
 
 ## 📐 Conventions
 - Naming: snake_case kwa Python, PascalCase kwa models/classes, URLs za `news` kwa Kiswahili (`habari/`, `mechi-za-leo/`, `matokeo-ya-jana/`).
