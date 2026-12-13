@@ -2346,6 +2346,21 @@ class DayPagesTest(TestCase):
         for loc in (url, "/mechi-za-leo/", "/matokeo-ya-jana/", "/utabiri/"):
             self.assertIn(f"https://www.wlife.online{loc}</loc>", sitemap)
 
+    def test_fixture_sitemap_keeps_recent_chosen_league_matches_only(self):
+        from news.models import Fixture
+        today = timezone.localdate()
+
+        def fx(fid, days_ago, rank):
+            return Fixture.objects.create(fixture_id=fid, day=today - timedelta(days=days_ago), home=f"A{fid}",
+                                          away=f"B{fid}", competition="Ligi Kuu", status="FT", rank=rank,
+                                          kickoff=timezone.now() - timedelta(days=days_ago))
+        recent, old, other = fx(11, 2, 1), fx(12, 20, 1), fx(13, 2, 99)
+        sitemap = self.client.get("/sitemap.xml").content.decode()
+        self.assertIn(recent.get_absolute_url() + "</loc>", sitemap)
+        self.assertNotIn(old.get_absolute_url() + "</loc>", sitemap)      # zaidi ya FIXTURE_SITEMAP_DAYS
+        self.assertNotIn(other.get_absolute_url() + "</loc>", sitemap)    # ligi isiyochaguliwa
+        self.assertEqual(self.client.get(old.get_absolute_url()).status_code, 200)   # ukurasa wenyewe bado upo
+
     def test_evening_refresh_fills_results_with_one_request_per_league(self):
         from news import fixtures, football
         from news.models import Fixture
@@ -3085,7 +3100,7 @@ class ScoreBatVideoTest(TestCase):
         self.assertNotRegex(hub, r'<iframe[^>]*scorebat')        # /video/: iframe inapakiwa msomaji akibonyeza tu
         self.assertNotIn("download", page.lower().split("<footer")[0].split("</header>")[-1])
         sitemap = self.client.get("/sitemap.xml").content.decode()
-        self.assertIn(f"https://www.wlife.online{h.get_absolute_url()}</loc>", sitemap)
+        self.assertNotIn(f"https://www.wlife.online{h.get_absolute_url()}</loc>", sitemap)   # iko video-sitemap tu
         self.assertIn("https://www.wlife.online/video/</loc>", sitemap)
         self.assertEqual(self.client.get("/video/hakuna/").status_code, 404)
 
@@ -4013,8 +4028,9 @@ class TrustPagesTest(TestCase):
         self.assertIn('"correctionsPolicy": "https://www.wlife.online/masahihisho/"', home)
         self.assertIn('"publishingPrinciples": "https://www.wlife.online/sera-ya-uhariri/"', home)
         sm = self.client.get("/sitemap.xml").content.decode()
-        for path in ("/sera-ya-uhariri/", "/masahihisho/", "/mwandishi/asha-mohamed/"):
+        for path in ("/sera-ya-uhariri/", "/masahihisho/"):
             self.assertIn("https://www.wlife.online" + path, sm)
+        self.assertNotIn("/mwandishi/", sm)                     # kurasa za waandishi hazimo kwenye sitemap
 
 
 @override_settings(SITE_URL="https://www.wlife.online")

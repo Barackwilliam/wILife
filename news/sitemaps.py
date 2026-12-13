@@ -126,19 +126,28 @@ class LeagueSitemap(Sitemap):
 
 
 class FixtureSitemap(Sitemap):
-    """Kurasa za mechi zisizo na LIVE (/mechi/<tarehe>/<id>-…/) — hakikisho kabla, matokeo baadaye."""
+    """
+    Kurasa za mechi zisizo na LIVE (/mechi/<tarehe>/<id>-…/) — hakikisho kabla, matokeo baadaye.
+
+    Siku FIXTURE_SITEMAP_DAYS tu, na ligi zilizochaguliwa (HIGHLIGHTLY_LEAGUES, rank < 99). Google
+    inapita wILife mara chache kwa siku; sitemap yenye maelfu ya kurasa nyembamba za mechi ilifanya
+    kurasa 1,000+ zibaki "Discovered - currently not indexed". Kurasa za zamani bado zinapatikana
+    kupitia viungo vya ndani, ila hazishindani na habari na kurasa za timu/ligi.
+    """
     changefreq = "hourly"
     priority = 0.6
+    MAX = 300
 
     def items(self):
         from datetime import timedelta
+        from django.conf import settings
         from django.utils import timezone
         from news.models import Fixture, LiveMatch
-        since = timezone.localdate() - timedelta(days=30)
+        since = timezone.localdate() - timedelta(days=int(getattr(settings, "FIXTURE_SITEMAP_DAYS", 7)))
         live = set(LiveMatch.objects.filter(article__status="published", fixture_id__isnull=False)
                    .values_list("fixture_id", flat=True))
-        return [f for f in Fixture.objects.filter(day__gte=since).order_by("-day", "rank")[:3000]
-                if f.fixture_id not in live]          # mechi zenye LIVE: ukurasa wa habari yake uko kwenye articles
+        rows = Fixture.objects.filter(day__gte=since, rank__lt=99).order_by("-day", "rank")[:self.MAX + len(live)]
+        return [f for f in rows if f.fixture_id not in live][:self.MAX]   # mechi zenye LIVE: habari yake iko kwenye articles
 
     def lastmod(self, obj):
         return obj.updated_at
@@ -153,7 +162,8 @@ class AuthorSitemap(Sitemap):
         return Author.objects.filter(active=True)
 
 
+# Video (/video/<slug>/) ziko kwenye video-sitemap.xml peke yake, na kurasa za waandishi hazimo:
+# sitemap kuu ibaki na kurasa zenye thamani zaidi ili Google izipe kipaumbele.
 SITEMAPS = {"days": DaySitemap, "topics": TopicSitemap, "sections": SectionSitemap, "articles": ArticleSitemap,
-            "services": ServiceSitemap, "pages": StaticSitemap, "videos": VideoSitemap,
-            "teams": TeamSitemap, "leagues": LeagueSitemap, "fixtures": FixtureSitemap,
-            "authors": AuthorSitemap}
+            "services": ServiceSitemap, "pages": StaticSitemap,
+            "teams": TeamSitemap, "leagues": LeagueSitemap, "fixtures": FixtureSitemap}
