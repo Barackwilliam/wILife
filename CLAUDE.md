@@ -98,6 +98,7 @@ Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha 
 - `MEDIA_FILES_OFFLINE=true` inazima bucket na picha zote zinachorwa na Django (`news/views.py` `_cover_response`), kisha zinakaa kwenye cache ya disk `covers`, kwa sababu Supabase Storage ikifungwa site isikose picha na egress ya picha isipite Supabase.
 - Matumizi ya API za soka yana mipaka ya kila siku (`*_DAILY_LIMIT`, `*_PER_DAY`), kwa sababu tunatumia plans za bure/basic.
 - Kurasa za mechi (`origin="football"`) hazichanganywi na habari: ukurasa wa mwanzo (habari kuu, Tanzania/Afrika/Dunia), `/habari/` na `/habari/<kundi>/` zinaonyesha habari za kawaida (`news/views.py` `_news()`), mechi zinakaa kwenye sehemu ya "Michezo" ukurasa wa mwanzo, LIVE, ligi na timu; kama hakuna habari za kawaida, mechi zinajaza ili ukurasa usiwe tupu. Sababu: mechi zinajichapisha zenyewe kila siku na zilikuwa zinafunika habari zote.
+- `Article.objects`, `Article.published` na `select_related("article")` (LiveMatch, LiveUpdate, NewsRequest) haziletei `cover_png`/`cover_thumb` (`news/models.py` `LightManager`, `base_manager_name`); zinasomwa tu na view ya picha au zikiombwa wazi. Sababu: tangu 8 Des picha ziko kwenye database, na tick ya kila dakika, sitemap na RSS zilikuwa zinazivuta, egress ya database ikapanda kutoka ~0.8 GB hadi ~10 GB kwa siku.
 
 - Anwani zote zisizo `SITE_URL` (*.onrender.com, wlife.online bila www) zinapata 301 kwenda www (`news/seo.py` `CanonicalHostRedirectMiddleware`), GET/HEAD tu, isipokuwa `/agent/`, `/healthz/` na localhost, ili Google ione anwani moja na webhooks/bridge zisivunjike.
 
@@ -122,7 +123,7 @@ Inaendelea:
 - Kupunguza matumizi ya Supabase (free plan imepitwa: egress na file storage)
 
 ## 🐛 Bugs zinazojulikana
-- Supabase free plan imepitwa (egress > 5 GB, storage > 1 GB): Storage inajibu 402 mpaka cycle mpya (02 Jan 2027); database bado inafanya kazi.
+- Supabase free plan imepitwa (egress 64 GB kati ya 5 GB, storage > 1 GB): Storage inajibu 402 mpaka cycle mpya (02 Jan 2027); database bado inafanya kazi. Egress yote ni ya database (Shared Pooler), si picha; marekebisho ya `LightManager` yanatakiwa kuishusha, angalia chati ya Supabase siku moja baada ya deploy.
 - Kwa `MEDIA_FILES_OFFLINE=true`, picha zilizopakiwa na mhariri hazionekani (cover ya mfumo inaonyeshwa), na usipakie picha mpya kupitia Admin: zinaenda disk ya Render inayofutwa kila deploy.
 
 ## 🎯 Hatua zinazofuata (kwa kipaumbele)
@@ -131,4 +132,4 @@ Inaendelea:
 3. Picha zijazo ziwe nyepesi: covers za mfumo JPEG/WebP badala ya PNG, futa picha ya zamani ikitengenezwa upya
 4. Mahali pa kudumu pa picha bila kadi (R2 inaomba kadi) ili egress ya Supabase ibaki ya database tu
 
-Ilisasishwa mwisho: 2026-12-08
+Ilisasishwa mwisho: 2026-12-13
