@@ -33,6 +33,21 @@ def _published():
     return Article.published.defer(*LIGHT)
 
 
+# Kurasa za mechi (origin="football") zinajichapisha zenyewe, kila siku zikiwa nyingi.
+# Zikichanganywa na habari, ukurasa wa mwanzo na Tanzania/Afrika/Dunia zinajaa soka tu.
+# Zinakaa kwenye sehemu yake: LIVE, mechi za leo, ligi, timu na "Michezo" ukurasa wa mwanzo.
+FOOTBALL = "football"
+
+
+def _news():
+    """Habari za kawaida (si kurasa za mechi zinazojitengeneza zenyewe)."""
+    return _published().exclude(origin=FOOTBALL)
+
+
+def _sports():
+    return _published().filter(origin=FOOTBALL)
+
+
 STALE_FACTOR = 12          # nakala ya zamani inahifadhiwa hadi mara 12 ya muda wake (ukurasa wa 5 dk: saa 1)
 
 
@@ -156,7 +171,7 @@ def _river(request, items, template, context, lead=True):
     week_ago = timezone.now() - timedelta(days=7)
     popular = list(_published().filter(published_at__gte=week_ago).order_by("-views")[:5]) or \
         list(_published().order_by("-views")[:5])
-    counts = dict(Article.published.order_by().values_list("category").annotate(n=Count("id")))
+    counts = dict(Article.published.exclude(origin=FOOTBALL).order_by().values_list("category").annotate(n=Count("id")))
     context.setdefault("popular", popular)
     context.setdefault("topics", _topics(12))
     context.setdefault("services", JamiiTekService.objects.filter(active=True).order_by("?")[:1])
@@ -193,12 +208,16 @@ def _topics(limit=14, min_count=1):
 
 @public_page
 def home(request):
-    latest = list(_published()[:40])
+    news = list(_news()[:40])
+    sports = list(_sports().select_related("match")[:12])
+    latest = news[:]
+    if len(latest) < 4:            # habari bado chache: mechi zijaze juu ukurasa usiwe tupu
+        latest += sports[:4 - len(latest)]
     lead = latest[0] if latest else None
     stack = latest[1:4]
     used = {a.pk for a in latest[:4]}
     by_cat = {}
-    for a in latest:
+    for a in news:                 # Tanzania/Afrika/Dunia: habari tu, mechi zina "Michezo"
         by_cat.setdefault(a.category, []).append(a)
 
     def section(cat, n):
@@ -216,6 +235,7 @@ def home(request):
         "afrika": section("afrika", 4),
         "dunia": section("dunia", 3),
         "jamiitek": by_cat.get("jamiitek", [])[:3],
+        "sports": [a for a in sports if a.pk not in used][:4],
         "popular": _published().filter(published_at__gte=week_ago).order_by("-views")[:6],
         "topics": _topics(),
         "services": JamiiTekService.objects.filter(active=True)[:6],
@@ -249,7 +269,12 @@ def _live_strip():
 
 @public_page
 def latest(request):
-    return _river(request, _published(), "news/latest.html", {})
+    return _river(request, _news_or_all(_news(), _published()), "news/latest.html", {})
+
+
+def _news_or_all(news, everything):
+    """Habari za kawaida; kama hakuna kabisa, kila kitu (ukurasa usibaki tupu)."""
+    return news if news.exists() else everything
 
 
 @public_page
@@ -257,11 +282,12 @@ def category(request, category):
     if category not in Category.values:
         raise Http404
     week_ago = timezone.now() - timedelta(days=7)
-    return _river(request, _published().filter(category=category), "news/category.html", {
+    items = _news_or_all(_news().filter(category=category), _published().filter(category=category))
+    return _river(request, items, "news/category.html", {
         "category": category,
         "label": Category(category).label,
         "blurb": CATEGORY_BLURBS[category],
-        "popular": _published().filter(category=category, published_at__gte=week_ago).order_by("-views")[:5],
+        "popular": items.filter(published_at__gte=week_ago).order_by("-views")[:5],
         "services": JamiiTekService.objects.filter(active=True)[:2],
     })
 
@@ -284,12 +310,14 @@ def article(request, category, slug):
     if item.status == "published" and not request.user.is_staff and "_" not in request.GET:   # '_' = ukurasa unajibadilisha
         Article.objects.filter(pk=item.pk).update(views=F("views") + 1)
         views += 1
-    related = list(_published().select_related("match").filter(category=item.category).exclude(pk=item.pk)[:4])
+    # Habari ya kawaida: habari nyingine (si mechi); ukurasa wa mechi: mechi nyingine
+    pool = _sports() if item.origin == FOOTBALL else _news()
+    related = list(pool.select_related("match").filter(category=item.category).exclude(pk=item.pk)[:4])
     service = item.service or JamiiTekService.objects.filter(active=True).order_by("?").first()
     response = render(request, "news/article.html", {
         "article": item,
         "related": related,
-        "latest": _published().exclude(pk=item.pk)[:6],
+        "latest": _news().exclude(pk=item.pk)[:6],
         "service": service,
         "is_draft": item.status != "published",
         "views": views,

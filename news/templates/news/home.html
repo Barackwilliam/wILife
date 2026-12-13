@@ -81,6 +81,13 @@
 </section>
 {% endif %}
 
+{% if sports %}
+<section class="c-michezo" aria-label="Michezo">
+  <div class="sh"><h2>Michezo</h2><a href="{% url 'news:live_hub' %}">Mechi zote {% icon "arrow-right" %}</a></div>
+  <div class="grid4">{% for a in sports %}{% include 'news/_card.html' %}{% endfor %}</div>
+</section>
+{% endif %}
+
 {% if afrika %}
 <section class="c-afrika">
   <div class="sh"><h2>Afrika</h2><a href="{% url 'news:category' 'afrika' %}">Zaidi {% icon "arrow-right" %}</a></div>

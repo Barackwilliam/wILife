@@ -97,6 +97,7 @@ Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha 
 - Files za bucket hazifutwi zikitengenezwa upya (`AWS_S3_FILE_OVERWRITE=False`), kwa hiyo `storage_cleanup` ndiyo inafuta yatima; files mapya kuliko saa 24 hayaguswi.
 - `MEDIA_FILES_OFFLINE=true` inazima bucket na picha zote zinachorwa na Django (`news/views.py` `_cover_response`), kisha zinakaa kwenye cache ya disk `covers`, kwa sababu Supabase Storage ikifungwa site isikose picha na egress ya picha isipite Supabase.
 - Matumizi ya API za soka yana mipaka ya kila siku (`*_DAILY_LIMIT`, `*_PER_DAY`), kwa sababu tunatumia plans za bure/basic.
+- Kurasa za mechi (`origin="football"`) hazichanganywi na habari: ukurasa wa mwanzo (habari kuu, Tanzania/Afrika/Dunia), `/habari/` na `/habari/<kundi>/` zinaonyesha habari za kawaida (`news/views.py` `_news()`), mechi zinakaa kwenye sehemu ya "Michezo" ukurasa wa mwanzo, LIVE, ligi na timu; kama hakuna habari za kawaida, mechi zinajaza ili ukurasa usiwe tupu. Sababu: mechi zinajichapisha zenyewe kila siku na zilikuwa zinafunika habari zote.
 
 - Anwani zote zisizo `SITE_URL` (*.onrender.com, wlife.online bila www) zinapata 301 kwenda www (`news/seo.py` `CanonicalHostRedirectMiddleware`), GET/HEAD tu, isipokuwa `/agent/`, `/healthz/` na localhost, ili Google ione anwani moja na webhooks/bridge zisivunjike.
 
