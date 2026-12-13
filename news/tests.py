@@ -4824,3 +4824,46 @@ class TickBudgetTest(TestCase):
         from core.agent.jobs import JOBS
         order = list(JOBS)
         self.assertEqual(order.index("news_drafts"), order.index("football") + 1)
+
+
+class MatchPagesStayInSportsTest(TestCase):
+    """Kurasa za mechi (origin="football") zisijaze ukurasa wa mwanzo na Tanzania/Afrika/Dunia."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        now = timezone.now()
+        self.news = Article.objects.create(
+            title="Bunge lapitisha sheria mpya ya ardhi", category="tanzania", excerpt="M", body="Aya.",
+            status="published", published_at=now - timedelta(days=20))
+        for i in range(6):
+            Article.objects.create(
+                title=f"Mechi ya majaribio {i} matokeo", category="tanzania", excerpt="M", body="Aya.",
+                status="published", published_at=now - timedelta(hours=i), origin="football")
+
+    def tearDown(self):
+        from django.core.cache import cache
+        cache.clear()
+
+    def test_home_leads_with_news_and_shows_matches_under_michezo(self):
+        r = self.client.get("/")
+        self.assertEqual(r.context["lead"], self.news)
+        self.assertNotIn("football", {a.origin for a in r.context["tanzania"]})
+        self.assertTrue(r.context["sports"])
+        self.assertContains(r, "Michezo")
+
+    def test_category_and_latest_lists_skip_match_pages(self):
+        for url in ("/habari/tanzania/", "/habari/"):
+            r = self.client.get(url)
+            shown = ([r.context["lead"]] if r.context["lead"] else []) + list(r.context["rows"])
+            self.assertEqual(shown, [self.news], url)
+
+    def test_match_page_itself_still_opens(self):
+        m = Article.objects.filter(origin="football").first()
+        self.assertEqual(self.client.get(m.get_absolute_url()).status_code, 200)
+
+    def test_only_match_pages_still_fill_the_home_page(self):
+        self.news.delete()
+        r = self.client.get("/")
+        self.assertIsNotNone(r.context["lead"])
+        self.assertEqual(self.client.get("/habari/tanzania/").status_code, 200)

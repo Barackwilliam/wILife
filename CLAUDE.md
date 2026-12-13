@@ -99,6 +99,7 @@ Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha 
 - Matumizi ya API za soka yana mipaka ya kila siku (`*_DAILY_LIMIT`, `*_PER_DAY`), kwa sababu tunatumia plans za bure/basic.
 
 - Anwani zote zisizo `SITE_URL` (*.onrender.com, wlife.online bila www) zinapata 301 kwenda www (`news/seo.py` `CanonicalHostRedirectMiddleware`), GET/HEAD tu, isipokuwa `/agent/`, `/healthz/` na localhost, ili Google ione anwani moja na webhooks/bridge zisivunjike.
+- Kurasa za mechi (`origin="football"`) hazichanganywi na habari: ukurasa wa mwanzo (habari kuu, Tanzania/Afrika/Dunia), `/habari/` na `/habari/<kundi>/` zinaonyesha habari za kawaida (`news/views.py` `_news()`), mechi zinakaa kwenye sehemu ya "Michezo" ukurasa wa mwanzo, LIVE, ligi na timu; kama hakuna habari za kawaida, mechi zinajaza ili ukurasa usiwe tupu. Sababu: mechi zinajichapisha zenyewe kila siku na zilikuwa zinafunika habari zote.
 
 ## 📐 Conventions
 - Naming: snake_case kwa Python, PascalCase kwa models/classes, URLs za `news` kwa Kiswahili (`habari/`, `mechi-za-leo/`, `matokeo-ya-jana/`).
