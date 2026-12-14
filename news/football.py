@@ -262,15 +262,26 @@ def _final_body(m, article):
 
 
 def _image(url):
-    """Nembo kutoka API (media.api-sports.io) — bytes, au None ikishindikana (picha inatumia herufi za mwanzo)."""
+    """Nembo kutoka API (media.api-sports.io) — bytes, au None ikishindikana (picha inatumia herufi za mwanzo).
+    Inakaa kwenye cache ya diski ("covers") ili picha za mechi zikichorwa upya nembo isipakuliwe kila mara."""
     if not (url or "").startswith("https://"):
         return None
+    import hashlib
+    from django.core.cache import caches
+    store = caches["covers"]
+    key = "crest:" + hashlib.sha1(url.encode()).hexdigest()
+    cached = store.get(key)
+    if cached is not None:
+        return cached or None            # b"" = ilishindikana hivi karibuni
     try:
         r = requests.get(url, timeout=8)
         r.raise_for_status()
-        return r.content
+        data = r.content
     except requests.RequestException:
+        store.set(key, b"", 3600)
         return None
+    store.set(key, data, 30 * 86400)
+    return data
 
 
 def match_cover(m):

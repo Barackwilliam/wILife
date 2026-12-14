@@ -87,7 +87,7 @@ class PipelineTests(TestCase):
         self.assertEqual(batch.status, "pending")
         cats = list(batch.articles.order_by("slot").values_list("category", flat=True))
         self.assertEqual(cats, ["dunia", "afrika", "afrika", "tanzania", "tanzania", "tanzania"])
-        self.assertTrue(all(a.cover_png for a in batch.articles.all()))
+        self.assertFalse(any(a.cover_png for a in batch.articles.all()))   # picha zinachorwa zikiombwa
         self.assertEqual(batch.approval.tool, "publish_news")
         self.assertFalse(Article.published.exists())
 
@@ -392,7 +392,7 @@ class BucketStorageTests(TestCase):
         from io import StringIO
         a = self._article()
         with self.settings(USE_SUPABASE_STORAGE=False):
-            a.render_cover()
+            a.store_cover(*a.make_cover())   # nakala ya zamani ya database (kabla ya migration 0037)
             a.save()
         self.assertIsNotNone(Article.objects.get(pk=a.pk).cover_png)
         out = StringIO()
@@ -404,16 +404,30 @@ class BucketStorageTests(TestCase):
 
 
 class DatabaseFallbackTests(TestCase):
-    def test_without_bucket_covers_stay_in_database(self):
+    def test_without_bucket_covers_are_drawn_not_stored(self):
         a = Article.objects.create(title="Bila bucket", category="tanzania", excerpt="x", body="y",
                                    status="published", published_at=timezone.now())
         a.render_cover()
         a.save()
         a.refresh_from_db()
         self.assertFalse(a.cover_image)
-        self.assertIsNotNone(a.cover_png)
-        self.assertEqual(a.art_url, f"/habari/picha/{a.pk}-sanaa.webp")
+        self.assertIsNone(a.cover_png)
+        self.assertIsNone(a.cover_thumb)
+        self.assertTrue(a.art_url.startswith(f"/habari/picha/{a.pk}-sanaa.webp?v="))
         self.assertEqual(self.client.get(a.art_url)["Content-Type"], "image/webp")
+        self.assertEqual(self.client.get(a.og_url)["Content-Type"], "image/png")
+
+    def test_new_title_gets_new_image_address_and_drawing(self):
+        from django.core.cache import caches
+        caches["covers"].clear()
+        a = Article.objects.create(title="Kichwa cha zamani", category="tanzania", excerpt="x", body="y",
+                                   status="published", published_at=timezone.now())
+        old_url, old_png = a.og_url, self.client.get(a.og_url).content
+        Article.objects.filter(pk=a.pk).update(title="Kichwa kipya kabisa cha habari hii",
+                                               updated_at=a.updated_at + timedelta(minutes=5))
+        a.refresh_from_db()
+        self.assertNotEqual(a.og_url, old_url)
+        self.assertNotEqual(self.client.get(a.og_url).content, old_png)
 
 
 class RiverListTests(TestCase):
@@ -1872,16 +1886,22 @@ class MatchCoverTest(TestCase):
         def fake_image(url):
             fetched.append(url)
             return crest.getvalue()
+        from django.core.cache import caches
+        caches["covers"].clear()
         with mock.patch("news.football._image", side_effect=fake_image), \
                 mock.patch.object(covers, "render", side_effect=AssertionError("sanaa ya mfumo")), \
                 mock.patch("news.indexnow.submit"):
             football.refresh_cover(m)
-        a.refresh_from_db()
+            a.refresh_from_db()
+            self.assertIsNone(a.cover_png)               # haikai kwenye database — inachorwa ikiombwa
+            og = self.client.get(a.og_url)
+            self.assertEqual(og["Content-Type"], "image/png")
+            thumb = self.client.get(a.art_url).content
         self.assertEqual({u for u in fetched if u}, {"https://media.example/42.png", "https://media.example/49.png"})
         self.assertTrue(LiveMatch.objects.get().cover_ok)
-        png = bytes(a.cover_png)
+        png = og.content
         self.assertEqual(Image.open(io.BytesIO(png)).size, (1200, 630))
-        self.assertEqual(Image.open(io.BytesIO(bytes(a.cover_thumb))).format, "WEBP")
+        self.assertEqual(Image.open(io.BytesIO(thumb)).format, "WEBP")
         # nembo nyekundu iko kwenye picha (upande wa wenyeji)
         img = Image.open(io.BytesIO(png)).convert("RGB")
         self.assertEqual(img.getpixel((300, 255)), (200, 16, 46))

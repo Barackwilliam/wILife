@@ -99,6 +99,7 @@ Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha 
 - Matumizi ya API za soka yana mipaka ya kila siku (`*_DAILY_LIMIT`, `*_PER_DAY`), kwa sababu tunatumia plans za bure/basic.
 - Kurasa za mechi (`origin="football"`) hazichanganywi na habari: ukurasa wa mwanzo (habari kuu, Tanzania/Afrika/Dunia), `/habari/` na `/habari/<kundi>/` zinaonyesha habari za kawaida (`news/views.py` `_news()`), mechi zinakaa kwenye sehemu ya "Michezo" ukurasa wa mwanzo, LIVE, ligi na timu; kama hakuna habari za kawaida, mechi zinajaza ili ukurasa usiwe tupu. Sababu: mechi zinajichapisha zenyewe kila siku na zilikuwa zinafunika habari zote.
 - `Article.objects`, `Article.published` na `select_related("article")` (LiveMatch, LiveUpdate, NewsRequest) haziletei `cover_png`/`cover_thumb` (`news/models.py` `LightManager`, `base_manager_name`); zinasomwa tu na view ya picha au zikiombwa wazi. Sababu: tangu 8 Des picha ziko kwenye database, na tick ya kila dakika, sitemap na RSS zilikuwa zinazivuta, egress ya database ikapanda kutoka ~0.8 GB hadi ~10 GB kwa siku.
+- Bila bucket, picha za mfumo hazihifadhiwi tena kwenye database: `render_cover` inaacha `cover_png`/`cover_thumb` tupu na `news.views.cover` inazichora zikiombwa, kisha zinakaa kwenye cache ya diski ("covers"). Anwani zote za picha zina `?v=updated_at`, kwa hiyo kichwa kikibadilika picha mpya inachorwa. Nembo za timu zinakaa kwenye cache ile ile siku 30. Migration 0037 ilifuta nakala za zamani. Sababu: kupunguza ukubwa na trafiki ya Supabase (free plan), na picha ya kushiriki ifuate kichwa kipya.
 
 - Anwani zote zisizo `SITE_URL` (*.onrender.com, wlife.online bila www) zinapata 301 kwenda www (`news/seo.py` `CanonicalHostRedirectMiddleware`), GET/HEAD tu, isipokuwa `/agent/`, `/healthz/` na localhost, ili Google ione anwani moja na webhooks/bridge zisivunjike.
 - `sitemap.xml` ina kurasa zenye thamani tu: mechi za siku `FIXTURE_SITEMAP_DAYS` (7) za ligi zilizochaguliwa, bila video (ziko `video-sitemap.xml`) wala waandishi, kwa sababu Google inapita mara chache na kurasa 1,000+ zilibaki "Discovered - not indexed".
@@ -133,4 +134,4 @@ Inaendelea:
 3. Picha zijazo ziwe nyepesi: covers za mfumo JPEG/WebP badala ya PNG, futa picha ya zamani ikitengenezwa upya
 4. Mahali pa kudumu pa picha bila kadi (R2 inaomba kadi) ili egress ya Supabase ibaki ya database tu
 
-Ilisasishwa mwisho: 2026-12-13
+Ilisasishwa mwisho: 2026-12-14
