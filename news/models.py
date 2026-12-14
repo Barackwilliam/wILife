@@ -263,8 +263,13 @@ class Article(models.Model):
         return png, art
 
     def render_cover(self):
-        """Generate both images; store them in the bucket if configured, else in the database."""
+        """Generate both images and store them in the bucket. Without a bucket nothing is stored:
+        news.views.cover draws the image when it is first requested and keeps it in the disk cache."""
         if self.cover_original:   # mhariri amepakia picha yake — usiifunike
+            return
+        if not getattr(settings, "USE_SUPABASE_STORAGE", False):
+            # Picha za mfumo hazikai tena kwenye database (zilikuwa zinajaza Supabase) — zinachorwa zikiombwa.
+            self.cover_png = self.cover_thumb = None
             return
         self.store_cover(*self.make_cover())
 
@@ -306,8 +311,8 @@ class Article(models.Model):
 
     @property
     def _cover_version(self):
-        """Picha za mechi zinatengenezwa upya (kuanza, matokeo) kwenye anwani ile ile — ?v= inavunja cache."""
-        return f"?v={int(self.updated_at.timestamp())}" if self.origin == "football" and self.updated_at else ""
+        """Picha zinachorwa upya (kichwa kipya, mechi kuanza, matokeo) kwenye anwani ile ile — ?v= inavunja cache."""
+        return f"?v={int(self.updated_at.timestamp())}" if self.updated_at else ""
 
     def publish(self, when=None):
         self.status = "published"

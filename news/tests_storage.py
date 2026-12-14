@@ -99,8 +99,8 @@ class BucketOffTests(TestCase):
         self.a.refresh_from_db()
 
     def test_urls_point_to_django_not_bucket(self):
-        self.assertEqual(self.a.art_url, f"/habari/picha/{self.a.pk}-sanaa.webp")
-        self.assertEqual(self.a.og_url, f"/habari/picha/{self.a.pk}.png")
+        self.assertTrue(self.a.art_url.startswith(f"/habari/picha/{self.a.pk}-sanaa.webp?v="))
+        self.assertTrue(self.a.og_url.startswith(f"/habari/picha/{self.a.pk}.png?v="))
         self.assertEqual(self.a.srcset, "")
         page = self.client.get(self.a.get_absolute_url()).content.decode()
         self.assertNotIn("habari/2026/11/picha", page)
