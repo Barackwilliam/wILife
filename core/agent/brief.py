@@ -68,7 +68,12 @@ def _brief_recipients():
     """
     from core.agent.channels import self_channel
 
-    users = list(User.objects.filter(is_active=True).select_related("profile"))
+    # Order by pk so "the owner" is always the first account, as in every other
+    # agent job. Without it Postgres returns rows in any order and the brief
+    # could be built from another user's data.
+    users = list(
+        User.objects.filter(is_active=True).select_related("profile").order_by("pk")
+    )
 
     # On Telegram there is one configured chat — the owner's. Deliver to the
     # first active user and stop; there is no per-user routing to do.

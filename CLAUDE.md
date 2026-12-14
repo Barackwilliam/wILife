@@ -92,6 +92,7 @@ Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha 
 - Django na WhatsApp bridge kwenye container moja ya Render, kwa sababu ni nafuu na bridge inafikiwa kupitia localhost tu.
 - Session ya WhatsApp inahifadhiwa Postgres, ili redeploy isihitaji QR mpya.
 - Agent anafanya kazi kwa "ticks" fupi zinazoitwa na pinger ya nje (`/agent/tick/`), kwa sababu Render haina cron/worker ya bure; kila tick inarekodiwa kwenye `AgentRun`.
+- Kazi zote za agent (brief pamoja) zinamchukua mmiliki kama mtumiaji active mwenye `pk` ndogo zaidi (`order_by("pk")`), kwa sababu bila mpangilio Postgres inarudisha safu kiholela na brief ilikuwa inajengwa kwa data ya mtumiaji mwingine.
 - Habari hazionekani hadharani mpaka mmiliki aidhinishe batch ("OK 1234" kwa WhatsApp/Telegram au ukurasa wa staff), ili kudhibiti ubora wa maudhui ya AI.
 - Features nyingi za agent zimezimwa kwa default na zinawashwa kwa env vars, kwa mpangilio wa `ENABLE_GUIDE.md`.
 - Files za bucket hazifutwi zikitengenezwa upya (`AWS_S3_FILE_OVERWRITE=False`), kwa hiyo `storage_cleanup` ndiyo inafuta yatima; files mapya kuliko saa 24 hayaguswi.

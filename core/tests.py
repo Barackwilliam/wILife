@@ -95,6 +95,25 @@ class SendToSelfAllChannelsTests(TestCase):
 
 
 @override_settings(**ALL_CHANNELS)
+class BriefRecipientTests(TestCase):
+    def test_brief_goes_to_lowest_pk_active_user(self):
+        from core.agent.brief import _brief_recipients
+
+        owner = User.objects.create_user("owner", password="x")
+        User.objects.create_user("other", password="x")
+        # Updating a row moves it to the end of the Postgres heap, so an
+        # unordered query would now return "other" first.
+        owner.last_login = timezone.now()
+        owner.save(update_fields=["last_login"])
+
+        for channel in ("email", "telegram", "all"):
+            with override_settings(AGENT_SELF_CHANNEL=channel):
+                recipients = _brief_recipients()
+            self.assertEqual(len(recipients), 1)
+            self.assertEqual(recipients[0][0], owner)
+
+
+@override_settings(**ALL_CHANNELS)
 class BaileysSendTests(TestCase):
     def test_retries_while_bridge_reconnects(self):
         responses = [_response(503, {"error": "not connected"}), _response(200, {"id": "wa-9"})]
