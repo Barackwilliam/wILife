@@ -14,9 +14,10 @@ from django.conf import settings
 log = logging.getLogger("core.agent")
 
 BASE = "https://generativelanguage.googleapis.com/v1beta"
-DEFAULT_MODEL = "gemini-2.5-flash"
-PREFERRED = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest", "gemini-2.5-flash-lite",
-             "gemini-2.5-pro")
+# Desemba 2026: gemini-2.5-* inarudisha 404 kwa key mpya; Google inapendekeza 3.8 Flash.
+DEFAULT_MODEL = "gemini-3.8-flash"
+PREFERRED = ("gemini-3.8-flash", "gemini-3.1-pro-preview", "gemini-flash-latest", "gemini-2.5-flash",
+             "gemini-2.0-flash", "gemini-2.5-pro")
 _replacements = {}
 
 
@@ -68,6 +69,31 @@ def replacement_models(current, error_text=""):
     return [n for n in out if not (n in seen or seen.add(n)) and n != current]
 
 
+def thinking_config(name):
+    """
+    Kiwango cha chini cha "kufikiri" kinachokubalika na model (kasi + tokens chache).
+    2.5 Flash: thinkingBudget 0 (zima). Gemini 3+ haikubali thinkingBudget 0 (inarudisha
+    400), kwa hiyo tunatumia thinkingLevel: 'minimal' kwa Lite, 'low' kwa nyingine.
+    """
+    if _version(name) < 3:
+        return None if "pro" in name else {"thinkingBudget": 0}
+    return {"thinkingLevel": "minimal" if "lite" in name else "low"}
+
+
+def generation_config(name, temperature, max_tokens, json_mode=False, thinking=True):
+    config = {"temperature": temperature, "maxOutputTokens": max_tokens}
+    think = thinking_config(name) if thinking else None
+    if "pro" in name:
+        config["maxOutputTokens"] = max_tokens + 2048       # Pro "hufikiri" kabla ya kujibu
+    elif think and "thinkingLevel" in think:
+        config["maxOutputTokens"] = max_tokens + 1024       # tokens za kufikiri zinahesabiwa ndani ya kikomo
+    if think:
+        config["thinkingConfig"] = think
+    if json_mode:
+        config["responseMimeType"] = "application/json"
+    return config
+
+
 def chat(system, user_content, model=None, max_tokens=900, temperature=0.3, timeout=30, json_mode=False):
     """Rudisha jibu la maandishi. GeminiError kwa kosa lolote."""
     if not enabled():
@@ -75,18 +101,17 @@ def chat(system, user_content, model=None, max_tokens=900, temperature=0.3, time
     wanted = model or getattr(settings, "GEMINI_MODEL", "") or DEFAULT_MODEL
     current = _replacements.get(wanted, wanted)
 
-    def post(name):
-        config = {"temperature": temperature, "maxOutputTokens": max_tokens}
-        if "pro" in name:
-            config["maxOutputTokens"] = max_tokens + 2048       # Pro "hufikiri" kabla ya kujibu
-        else:
-            config["thinkingConfig"] = {"thinkingBudget": 0}    # Flash: jibu moja kwa moja
-        if json_mode:
-            config["responseMimeType"] = "application/json"
+    def post(name, thinking=True):
+        config = generation_config(name, temperature, max_tokens, json_mode, thinking)
         body = {"systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": user_content}]}],
                 "generationConfig": config}
-        return requests.post(f"{BASE}/models/{name}:generateContent", params=_key(), json=body, timeout=timeout)
+        r = requests.post(f"{BASE}/models/{name}:generateContent", params=_key(), json=body, timeout=timeout)
+        if r.status_code == 400 and thinking and thinking_config(name):
+            # model hii haikubali thinkingConfig tuliyotuma -> jaribu tena bila
+            log.warning("gemini %s rejected thinkingConfig; retrying without", name)
+            r = post(name, thinking=False)
+        return r
 
     r = post(current)
     tried = {current}
