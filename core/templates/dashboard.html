@@ -75,10 +75,10 @@
   <!-- Mapato na matumizi kwa kila mwezi -->
   <section class="table-wrap mb-4 reveal" id="monthly-statement">
     <div class="table-toolbar">
-      <h2 class="panel-title m-0"><span class="ico t-brand"><i class="bi bi-table"></i></span>Mapato na matumizi kwa mwezi</h2>
+      <h2 class="panel-title m-0"><span class="ico t-brand"><i class="bi bi-table"></i></span>Taarifa ya Mapato na Matumizi ya Kila Mwezi</h2>
       <div class="d-flex align-items-center gap-3">
         <span class="text-muted small fw-semibold">Tarehe 1 hadi mwisho wa kila mwezi{% if statement.totals %} · miezi {{ statement.totals.months }}{% endif %}</span>
-        <a href="{% url 'money_ledger' %}" class="panel-link">Rekodi zote za mwezi <i class="bi bi-arrow-right"></i></a>
+        <a href="{% url 'money_ledger' %}" class="panel-link">Taarifa kamili ya mwezi <i class="bi bi-arrow-right"></i></a>
       </div>
     </div>
     {% if statement.years %}
@@ -98,7 +98,7 @@
             <th class="text-end">Matumizi</th>
             <th class="text-end">Akiba / uwekezaji</th>
             <th class="text-end">Salio</th>
-            <th class="text-end">Matumizi kwa mapato</th>
+            <th class="text-end">Uwiano wa matumizi</th>
           </tr>
         </thead>
         <tbody>
@@ -112,7 +112,7 @@
             <td data-label="Matumizi" class="text-md-end"><span class="amount c-rose">{% if r.spending %}{{ r.spending|money }}{% else %}<span class="text-muted">—</span>{% endif %}</span></td>
             <td data-label="Akiba" class="text-md-end"><span class="amount">{% if r.saved %}{{ r.saved|money }}{% else %}<span class="text-muted">—</span>{% endif %}</span></td>
             <td data-label="Salio" class="text-md-end"><span class="amount {% if r.net < 0 %}c-rose{% elif r.net > 0 %}c-leaf{% endif %}">{% if r.net > 0 %}+{% endif %}{{ r.net|money }}</span></td>
-            <td data-label="Matumizi / mapato" class="text-md-end">
+            <td data-label="Uwiano wa matumizi" class="text-md-end">
               {% if r.spend_pct is not None %}
               <span class="ratio-pill {% if r.spend_pct > 100 %}bad{% elif r.spend_pct > 80 %}warn{% else %}ok{% endif %}">{{ r.spend_pct }}%</span>
               {% else %}<span class="text-muted">—</span>{% endif %}
@@ -122,7 +122,7 @@
         </tbody>
         <tfoot>
           <tr>
-            <th>Jumla <span class="cell-sub d-block fw-normal text-none">Wastani kwa mwezi: mapato {{ statement.totals.avg_income|money }} · matumizi {{ statement.totals.avg_spending|money }}</span></th>
+            <th>Jumla <span class="cell-sub d-block fw-normal text-none">Wastani wa kila mwezi: mapato {{ statement.totals.avg_income|money }} · matumizi {{ statement.totals.avg_spending|money }}</span></th>
             <th class="text-end"><span class="amount c-leaf"><small>TSH</small>{{ statement.totals.income|money }}</span></th>
             <th class="text-end"><span class="amount c-rose"><small>TSH</small>{{ statement.totals.spending|money }}</span></th>
             <th class="text-end"><span class="amount"><small>TSH</small>{{ statement.totals.saved|money }}</span></th>

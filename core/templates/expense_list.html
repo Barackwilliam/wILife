@@ -46,7 +46,7 @@
 <div class="table-wrap reveal">
   <div class="table-toolbar">
     <form method="get" class="search-field"><i class="bi bi-search"></i><input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Search expenses…" aria-label="Search"></form>
-    <span class="text-muted small fw-semibold">{{ page.paginator.count }} record{{ page.paginator.count|pluralize }}{% if q %} found · <a href="?">clear</a>{% endif %} · <a href="{% url 'money_ledger' %}">Mwezi kwa mwezi</a></span>
+    <span class="text-muted small fw-semibold">{{ page.paginator.count }} record{{ page.paginator.count|pluralize }}{% if q %} found · <a href="?">clear</a>{% endif %} · <a href="{% url 'money_ledger' %}">Taarifa ya mwezi</a></span>
   </div>
   <div class="table-responsive">
     <table class="table table-hover table-stack" id="expense-table">
