@@ -428,6 +428,22 @@ tr:hover .row-actions { opacity: 1; }
   .table-stack .row-actions { opacity: 1; justify-content: flex-start; }
 }
 
+/* ---------- Monthly statement (dashboard) ---------- */
+.monthly-table tbody tr.is-current { background: var(--surface-2); }
+.monthly-table tbody tr.is-current td:first-child { box-shadow: inset 3px 0 0 var(--brand); }
+.monthly-table .month-now { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: .62rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; background: var(--brand-soft, var(--surface-2)); color: var(--brand-ink, var(--brand)); vertical-align: middle; }
+.monthly-table tfoot th { padding: 14px 20px; background: var(--surface-2); border-top: 2px solid var(--line-strong, var(--line)); border-bottom: 0; vertical-align: middle; white-space: nowrap; }
+.monthly-table tfoot .text-none { text-transform: none; letter-spacing: 0; }
+.ratio-pill { display: inline-block; min-width: 52px; text-align: center; padding: 3px 10px; border-radius: 999px; font-size: .78rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ratio-pill.ok { background: var(--leaf-soft); color: var(--leaf); }
+.ratio-pill.warn { background: var(--sun-soft, var(--surface-2)); color: var(--sun); }
+.ratio-pill.bad { background: var(--rose-soft, var(--surface-2)); color: var(--rose); }
+@media (max-width: 767.98px) {
+  .monthly-table tfoot tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 14px 16px; }
+  .monthly-table tfoot th { padding: 0; border: 0; white-space: normal; text-align: left !important; }
+  .monthly-table tfoot th:first-child { grid-column: 1 / -1; }
+}
+
 /* ---------- Forms ---------- */
 .form-label { font-weight: 700; font-size: .84rem; color: var(--ink-2); margin-bottom: 7px; display: flex; align-items: center; gap: 6px; }
 .form-label .req { color: var(--brand); }

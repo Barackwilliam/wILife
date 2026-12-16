@@ -189,13 +189,14 @@ def test(choice):
     try:
         provider, model = choice.split(":", 1)
         fn = gemini.chat if provider == "gemini" else groq.chat
+        gemini.last_used["model"] = ""
         text = fn("Wewe ni mhariri wa habari wa Kitanzania. Jibu kwa Kiswahili sanifu.",
                   "Andika sentensi mbili fupi kuhusu umuhimu wa habari sahihi kwa jamii.",
                   model=model, max_tokens=200, temperature=0.4, timeout=30)
         if choice == selected():
             _record_ok()
-        if provider == "gemini" and gemini._replacements.get(model):
-            text = f"[inatumia {gemini._replacements[model]}] {text}"
+        if provider == "gemini" and gemini.last_used["model"] and gemini.last_used["model"] != model:
+            text = f"[inatumia {gemini.last_used['model']}] {text}"
         return True, text, round(time.monotonic() - started, 1)
     except (gemini.GeminiError, groq.GroqError, requests.RequestException) as exc:
         return False, str(exc)[:300], round(time.monotonic() - started, 1)

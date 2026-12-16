@@ -1168,6 +1168,7 @@ class GeminiAndModelChoiceTests(TestCase):
     def setUp(self):
         from core import gemini
         gemini._replacements.clear()
+        gemini._models_cache.update(at=0.0, ids=[])
 
     def test_gemini_request_and_reply(self):
         from core import gemini
@@ -1247,6 +1248,54 @@ class GeminiAndModelChoiceTests(TestCase):
             self.assertEqual(gemini.chat("s", "u", model="gemini-3.8-flash"), "Habari njema kwa Kiswahili.")
         self.assertNotIn("thinkingConfig", post.call_args.kwargs["json"]["generationConfig"])
         self.assertEqual(post.call_count, 2)
+
+    def test_busy_gemini_is_retried_before_groq(self):
+        from core import gemini
+        busy = _http(503, {"error": {"code": 503, "message": "The model is overloaded.", "status": "UNAVAILABLE"}})
+        with mock.patch("core.gemini.requests.post", side_effect=[busy, _http(200, GEMINI_OK)]) as post, \
+             mock.patch("core.gemini.time.sleep") as sleep:
+            self.assertEqual(gemini.chat("s", "u", model="gemini-3.8-flash"), "Habari njema kwa Kiswahili.")
+        self.assertEqual(post.call_count, 2)
+        sleep.assert_called_once()
+        self.assertIn("gemini-3.8-flash:generateContent", post.call_args.args[0])
+
+    def test_busy_gemini_tries_another_gemini_model(self):
+        from core import gemini
+        gemini._models_cache.update(at=0.0, ids=[])
+        busy = _http(503, {"error": {"code": 503, "status": "UNAVAILABLE"}})
+        models = _http(200, {"models": [{"name": f"models/{n}", "supportedGenerationMethods": ["generateContent"]}
+                                        for n in ("gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite",
+                                                  "gemini-3.1-pro-preview", "gemini-2.0-flash")]})
+        with mock.patch("core.gemini.requests.post", side_effect=[busy, busy, busy, _http(200, GEMINI_OK)]) as post, \
+             mock.patch("core.gemini.requests.get", return_value=models), \
+             mock.patch("core.gemini.time.sleep"):
+            self.assertEqual(gemini.chat("s", "u", model="gemini-3.8-flash"), "Habari njema kwa Kiswahili.")
+        self.assertIn("gemini-3.5-flash:generateContent", post.call_args.args[0])
+        self.assertEqual(gemini.last_used["model"], "gemini-3.5-flash")
+        self.assertNotIn("gemini-3.8-flash", gemini._replacements)   # msongamano si wa kudumu
+        self.assertEqual(gemini.backup_models("gemini-3.8-flash"),
+                         ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-pro-preview"])
+
+    def test_daily_quota_is_not_waited_on(self):
+        from core import gemini
+        gemini._models_cache.update(at=0.0, ids=[])
+        quota = _http(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED",
+                                      "details": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}})
+        with mock.patch("core.gemini.requests.post", side_effect=[quota, quota]), \
+             mock.patch("core.gemini.requests.get", return_value=_http(200, {"models": []})), \
+             mock.patch("core.gemini.time.sleep") as sleep:
+            with self.assertRaises(gemini.GeminiError):
+                gemini.chat("s", "u", model="gemini-3.8-flash")
+        sleep.assert_not_called()
+
+    def test_groq_choice_moves_back_to_gemini(self):
+        import importlib
+        from news.models import EditorSettings
+        mig = importlib.import_module("news.migrations.0039_ai_model_rudi_gemini")
+        EditorSettings.objects.filter(pk=EditorSettings.load().pk).update(ai_model="groq:openai/gpt-oss-120b")
+        from django.apps import apps
+        mig.rudi_gemini(apps, None)
+        self.assertEqual(EditorSettings.load().ai_model, "gemini:gemini-3.8-flash")
 
     def test_gemini_limit_falls_back_to_groq(self):
         from core import gemini, llm

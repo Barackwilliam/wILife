@@ -72,6 +72,66 @@
     </div>
   </div>
 
+  <!-- Mapato na matumizi kwa kila mwezi -->
+  <section class="table-wrap mb-4 reveal" id="monthly-statement">
+    <div class="table-toolbar">
+      <h2 class="panel-title m-0"><span class="ico t-brand"><i class="bi bi-table"></i></span>Mapato na matumizi kwa mwezi</h2>
+      <div class="d-flex align-items-center gap-3">
+        <span class="text-muted small fw-semibold">Tarehe 1 hadi mwisho wa kila mwezi{% if statement.totals %} · miezi {{ statement.totals.months }}{% endif %}</span>
+        {% if statement.more %}<a href="?miezi=zote#monthly-statement" class="panel-link">Miezi yote <i class="bi bi-arrow-right"></i></a>
+        {% elif show_all_months %}<a href="{% url 'dashboard' %}#monthly-statement" class="panel-link">Miezi 12 <i class="bi bi-arrow-right"></i></a>{% endif %}
+      </div>
+    </div>
+    {% if statement.rows %}
+    <div class="table-responsive">
+      <table class="table table-hover table-stack monthly-table">
+        <thead>
+          <tr>
+            <th>Mwezi</th>
+            <th class="text-end">Mapato</th>
+            <th class="text-end">Matumizi</th>
+            <th class="text-end">Akiba / uwekezaji</th>
+            <th class="text-end">Salio</th>
+            <th class="text-end">Matumizi kwa mapato</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in statement.rows %}
+          <tr{% if r.is_current %} class="is-current"{% endif %}>
+            <td class="span-2">
+              <div class="cell-main">{{ r.label }}{% if r.is_current %} <span class="month-now">Mwezi huu</span>{% endif %}</div>
+              <div class="cell-sub">{{ r.period }}{% if r.is_current %} · hadi leo {{ today|date:"j" }}{% endif %} · rekodi {{ r.entries }}</div>
+            </td>
+            <td data-label="Mapato" class="text-md-end"><span class="amount c-leaf">{% if r.income %}{{ r.income|money }}{% else %}<span class="text-muted">—</span>{% endif %}</span></td>
+            <td data-label="Matumizi" class="text-md-end"><span class="amount c-rose">{% if r.spending %}{{ r.spending|money }}{% else %}<span class="text-muted">—</span>{% endif %}</span></td>
+            <td data-label="Akiba" class="text-md-end"><span class="amount">{% if r.saved %}{{ r.saved|money }}{% else %}<span class="text-muted">—</span>{% endif %}</span></td>
+            <td data-label="Salio" class="text-md-end"><span class="amount {% if r.net < 0 %}c-rose{% elif r.net > 0 %}c-leaf{% endif %}">{% if r.net > 0 %}+{% endif %}{{ r.net|money }}</span></td>
+            <td data-label="Matumizi / mapato" class="text-md-end">
+              {% if r.spend_pct is not None %}
+              <span class="ratio-pill {% if r.spend_pct > 100 %}bad{% elif r.spend_pct > 80 %}warn{% else %}ok{% endif %}">{{ r.spend_pct }}%</span>
+              {% else %}<span class="text-muted">—</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th>Jumla <span class="cell-sub d-block fw-normal text-none">Wastani kwa mwezi: mapato {{ statement.totals.avg_income|money }} · matumizi {{ statement.totals.avg_spending|money }}</span></th>
+            <th class="text-end"><span class="amount c-leaf"><small>TSH</small>{{ statement.totals.income|money }}</span></th>
+            <th class="text-end"><span class="amount c-rose"><small>TSH</small>{{ statement.totals.spending|money }}</span></th>
+            <th class="text-end"><span class="amount"><small>TSH</small>{{ statement.totals.saved|money }}</span></th>
+            <th class="text-end"><span class="amount {% if statement.totals.net < 0 %}c-rose{% else %}c-leaf{% endif %}"><small>TSH</small>{% if statement.totals.net > 0 %}+{% endif %}{{ statement.totals.net|money }}</span></th>
+            <th class="text-end">{% if statement.totals.spend_pct is not None %}<span class="ratio-pill {% if statement.totals.spend_pct > 100 %}bad{% elif statement.totals.spend_pct > 80 %}warn{% else %}ok{% endif %}">{{ statement.totals.spend_pct }}%</span>{% endif %}</th>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    <div class="cell-sub px-4 py-2" style="border-top:1px solid var(--line)">Kiasi kwa TSH. Akiba/uwekezaji haihesabiwi kama matumizi; salio = mapato − matumizi − akiba.</div>
+    {% else %}
+    <div class="empty py-4"><h3 style="font-size:1.1rem">Bado hakuna mapato wala matumizi</h3><p class="small">Ukiongeza rekodi, kila mwezi utaonekana hapa.</p><a href="{% url 'income_create' %}" class="btn btn-ghost btn-sm"><i class="bi bi-plus-lg"></i> Ongeza mapato</a></div>
+    {% endif %}
+  </section>
+
   <!-- Widgets -->
   <div class="d-flex justify-content-between align-items-center mb-3">
     <h2 class="m-0" style="font-size:1.5rem">Your widgets</h2>
