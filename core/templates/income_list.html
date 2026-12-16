@@ -16,17 +16,17 @@
 </div>
 
 <div class="row g-3 mb-4">
-  <div class="col-sm-6 col-xl-3 reveal"><div class="panel stat hover-lift"><div class="top"><span class="label">All-time income</span><span class="ico-chip t-leaf"><i class="bi bi-wallet2"></i></span></div><div class="value"><small>Tsh</small> <span data-count="{{ total|floatformat:0 }}">{{ total|money }}</span></div><div class="foot">{{ incomes|length }} entr{{ incomes|length|pluralize:"y,ies" }}</div></div></div>
+  <div class="col-sm-6 col-xl-3 reveal"><div class="panel stat hover-lift"><div class="top"><span class="label">All-time income</span><span class="ico-chip t-leaf"><i class="bi bi-wallet2"></i></span></div><div class="value"><small>Tsh</small> <span data-count="{{ total|floatformat:0 }}">{{ total|money }}</span></div><div class="foot">{{ count }} entr{{ count|pluralize:"y,ies" }}</div></div></div>
   <div class="col-sm-6 col-xl-3 reveal"><div class="panel stat hover-lift"><div class="top"><span class="label">This month</span><span class="ico-chip t-brand"><i class="bi bi-calendar2-month"></i></span></div><div class="value"><small>Tsh</small> <span data-count="{{ month_total|floatformat:0 }}">{{ month_total|money }}</span></div><div class="foot">Since the 1st</div></div></div>
   <div class="col-sm-6 col-xl-3 reveal"><div class="panel stat hover-lift"><div class="top"><span class="label">Average entry</span><span class="ico-chip t-sky"><i class="bi bi-bar-chart"></i></span></div><div class="value"><small>Tsh</small> <span data-count="{{ average|floatformat:0 }}">{{ average|money }}</span></div><div class="foot">Per record</div></div></div>
   <div class="col-sm-6 col-xl-3 reveal"><div class="panel stat hover-lift"><div class="top"><span class="label">Top source</span><span class="ico-chip t-sun"><i class="bi bi-star"></i></span></div><div class="value" style="font-size:1.45rem">{{ top_source.source|default:"—"|truncatechars:18 }}</div><div class="foot">{% if top_source %}Tsh {{ top_source.total|money }} total{% else %}No data yet{% endif %}</div></div></div>
 </div>
 
-{% if incomes %}
+{% if count %}
 <div class="table-wrap reveal">
   <div class="table-toolbar">
-    <div class="search-field"><i class="bi bi-search"></i><input class="form-control" placeholder="Search income…" data-filter-target="#income-table tbody tr"></div>
-    <span class="text-muted small fw-semibold">{{ incomes|length }} record{{ incomes|length|pluralize }}</span>
+    <form method="get" class="search-field"><i class="bi bi-search"></i><input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Search income…" aria-label="Search"></form>
+    <span class="text-muted small fw-semibold">{{ page.paginator.count }} record{{ page.paginator.count|pluralize }}{% if q %} found · <a href="?">clear</a>{% endif %} · <a href="{% url 'money_ledger' %}">Mwezi kwa mwezi</a></span>
   </div>
   <div class="table-responsive">
     <table class="table table-hover table-stack" id="income-table">
@@ -45,10 +45,13 @@
             <a href="{% url 'income_delete' income.id %}" class="btn btn-soft-danger btn-icon btn-sm" title="Delete"><i class="bi bi-trash3"></i></a>
           </div></td>
         </tr>
+      {% empty %}
+        <tr><td colspan="4" class="text-center text-muted py-4">Nothing matches “{{ q }}”.</td></tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
+  {% include 'partials/pager.html' %}
 </div>
 {% else %}
 <div class="panel reveal"><div class="empty">

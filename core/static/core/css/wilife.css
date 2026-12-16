@@ -433,6 +433,12 @@ tr:hover .row-actions { opacity: 1; }
 .monthly-table tbody tr.is-current td:first-child { box-shadow: inset 3px 0 0 var(--brand); }
 .monthly-table .month-now { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: .62rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; background: var(--brand-soft, var(--surface-2)); color: var(--brand-ink, var(--brand)); vertical-align: middle; }
 .monthly-table tfoot th { padding: 14px 20px; background: var(--surface-2); border-top: 2px solid var(--line-strong, var(--line)); border-bottom: 0; vertical-align: middle; white-space: nowrap; }
+.monthly-table .month-link { color: inherit; text-decoration: none; }
+.monthly-table .month-link:hover { color: var(--brand); text-decoration: underline; }
+.monthly-table .month-link i { color: var(--muted); }
+.year-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
+.year-chips a { padding: 4px 12px; border-radius: 999px; font-size: .8rem; font-weight: 700; color: var(--muted); background: var(--surface-2); text-decoration: none; }
+.year-chips a.on, .year-chips a:hover { background: var(--brand); color: #fff; }
 .monthly-table tfoot .text-none { text-transform: none; letter-spacing: 0; }
 .ratio-pill { display: inline-block; min-width: 52px; text-align: center; padding: 3px 10px; border-radius: 999px; font-size: .78rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .ratio-pill.ok { background: var(--leaf-soft); color: var(--leaf); }

@@ -14,54 +14,75 @@ from .models import (
 
 
 from .models import AgentRun, ApprovalRequest
+from news.admin_tools import LargeTableAdmin
 
 @admin.register(AgentRun)
-class AgentRunAdmin(admin.ModelAdmin):
+class AgentRunAdmin(LargeTableAdmin):
     list_display = ("job", "started_at", "ok", "processed", "failed")
+    list_filter = ("ok", "job")
+    search_fields = ("job", "detail")
+    date_hierarchy = "started_at"
+    ordering = ("-started_at",)
+    list_defer = ("detail",)
     readonly_fields = [f.name for f in AgentRun._meta.fields]
 
 @admin.register(ApprovalRequest)
-class ApprovalRequestAdmin(admin.ModelAdmin):
+class ApprovalRequestAdmin(LargeTableAdmin):
     list_display = ("code", "tool", "recipient_name", "status", "created_at")
-    list_filter = ("status",)
+    list_filter = ("status", "tool")
+    search_fields = ("code", "tool", "recipient_name", "recipient_number")
+    date_hierarchy = "created_at"
+    list_defer = ("body",)
 
 @admin.register(Income)
-class IncomeAdmin(admin.ModelAdmin):
+class IncomeAdmin(LargeTableAdmin):
+    ordering = ("-date", "-pk")
+    date_hierarchy = "date"
     list_display = ('user', 'source', 'amount', 'date')
     list_filter = ('date', 'source')
     search_fields = ('source', 'notes')
 
 
 @admin.register(Expense)
-class ExpenseAdmin(admin.ModelAdmin):
+class ExpenseAdmin(LargeTableAdmin):
+    ordering = ("-date", "-pk")
+    date_hierarchy = "date"
     list_display = ('user', 'category', 'amount', 'date')
     list_filter = ('category', 'date')
-    search_fields = ('notes',)
+    search_fields = ('notes', 'category')
 
 
 @admin.register(Task)
-class TaskAdmin(admin.ModelAdmin):
+class TaskAdmin(LargeTableAdmin):
+    ordering = ("-date", "-pk")
+    date_hierarchy = "date"
     list_display = ('user', 'title', 'status', 'priority', 'date')
     list_filter = ('status', 'priority', 'date')
     search_fields = ('title', 'description')
 
 
 @admin.register(HealthRecord)
-class HealthRecordAdmin(admin.ModelAdmin):
+class HealthRecordAdmin(LargeTableAdmin):
+    ordering = ("-date", "-pk")
+    date_hierarchy = "date"
     list_display = ('user', 'date', 'weight', 'exercise_minutes', 'sleep_hours')
     list_filter = ('date',)
     search_fields = ('user__username',)
 
 
 @admin.register(Schedule)
-class ScheduleAdmin(admin.ModelAdmin):
+class ScheduleAdmin(LargeTableAdmin):
+    ordering = ("-start_datetime", "-pk")
+    date_hierarchy = "start_datetime"
     list_display = ('user', 'title', 'start_datetime', 'end_datetime', 'location', 'reminder_sent')
     list_filter = ('start_datetime', 'reminder_sent')
     search_fields = ('title', 'location')
 
 
 @admin.register(Notification)
-class NotificationAdmin(admin.ModelAdmin):
+class NotificationAdmin(LargeTableAdmin):
+    ordering = ("-created_at", "-pk")
+    date_hierarchy = "created_at"
     list_display = ('user', 'message', 'created_at', 'read')
     list_filter = ('read', 'created_at')
     search_fields = ('message',)

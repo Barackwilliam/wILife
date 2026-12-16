@@ -1,0 +1,121 @@
+{% extends 'base.html' %}
+{% load wilife %}
+{% block title %}Mapato na matumizi · {{ month_label }}{% endblock %}
+{% block section %}Money{% endblock %}{% block crumb %}Mapato na matumizi{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow">Mwezi mmoja, jedwali moja</span>
+    <h1 class="page-title">Mapato na matumizi · {{ month_label }}</h1>
+    <p class="page-sub">Tarehe {{ start|date:"j" }} hadi {{ end|date:"j" }} {{ month_label }}{% if nav.is_current %} · hadi leo {{ today|date:"j" }}{% endif %}</p>
+  </div>
+  <div class="page-actions">
+    <a href="{% url 'income_create' %}" class="btn btn-ghost"><i class="bi bi-plus-lg"></i> Mapato</a>
+    <a href="{% url 'expense_create' %}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> Matumizi</a>
+  </div>
+</div>
+
+<!-- Chagua mwezi -->
+<div class="month-bar panel mb-3">
+  <a class="btn btn-ghost btn-sm" href="?mwezi={{ nav.prev|date:'Y-m' }}{% if qs_nav %}&{{ qs_nav }}{% endif %}" aria-label="Mwezi uliopita"><i class="bi bi-chevron-left"></i> <span class="d-none d-sm-inline">{{ nav.prev|date:"M Y" }}</span></a>
+  <form method="get" class="d-flex align-items-center gap-2" id="month-form">
+    {% for k, v in request.GET.items %}{% if k != 'mwezi' and k != 'ukurasa' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+    <input type="month" name="mwezi" value="{{ month_value }}" max="{{ today|date:'Y-m' }}" class="form-control form-control-sm" aria-label="Chagua mwezi" onchange="this.form.submit()">
+    {% if not nav.is_current %}<a href="?{{ qs_nav }}" class="btn btn-ghost btn-sm">Mwezi huu</a>{% endif %}
+  </form>
+  {% if nav.next %}<a class="btn btn-ghost btn-sm" href="?mwezi={{ nav.next|date:'Y-m' }}{% if qs_nav %}&{{ qs_nav }}{% endif %}" aria-label="Mwezi ujao"><span class="d-none d-sm-inline">{{ nav.next|date:"M Y" }}</span> <i class="bi bi-chevron-right"></i></a>{% else %}<span></span>{% endif %}
+</div>
+
+<!-- Jumla za mwezi: zinabaki juu ukishuka chini -->
+<div class="month-totals panel mb-3">
+  <div><span class="label">Mapato</span><span class="amount c-leaf"><small>TSH</small>{{ month.income|money }}</span></div>
+  <div><span class="label">Matumizi</span><span class="amount c-rose"><small>TSH</small>{{ month.spending|money }}</span></div>
+  <div><span class="label">Akiba / uwekezaji</span><span class="amount"><small>TSH</small>{{ month.saved|money }}</span></div>
+  <div><span class="label">Salio</span><span class="amount {% if month.net < 0 %}c-rose{% elif month.net > 0 %}c-leaf{% endif %}"><small>TSH</small>{% if month.net > 0 %}+{% endif %}{{ month.net|money }}</span></div>
+  <div><span class="label">Matumizi / mapato</span>{% if month.spend_pct is not None %}<span class="ratio-pill {% if month.spend_pct > 100 %}bad{% elif month.spend_pct > 80 %}warn{% else %}ok{% endif %}">{{ month.spend_pct }}%</span>{% else %}<span class="text-muted">—</span>{% endif %}</div>
+</div>
+
+<div class="table-wrap reveal">
+  <form method="get" class="table-toolbar ledger-filters">
+    <input type="hidden" name="mwezi" value="{{ month_value }}">
+    <div class="search-field"><i class="bi bi-search"></i><input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Tafuta chanzo, kundi au maelezo…" aria-label="Tafuta"></div>
+    <select name="aina" class="form-select form-select-sm" aria-label="Aina" onchange="this.form.submit()">
+      {% for k, label in kinds.items %}<option value="{{ k }}"{% if k == kind %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <select name="kundi" class="form-select form-select-sm" aria-label="Kundi la matumizi" onchange="this.form.submit()">
+      <option value="">Makundi yote</option>
+      {% for k, label in categories %}<option value="{{ k }}"{% if k == category %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <select name="panga" class="form-select form-select-sm" aria-label="Panga" onchange="this.form.submit()">
+      {% for k, label in sorts.items %}<option value="{{ k }}"{% if k == sort %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-ghost btn-sm" type="submit"><i class="bi bi-funnel"></i> Chuja</button>
+    {% if filtering %}<a href="?mwezi={{ month_value }}" class="btn btn-ghost btn-sm">Ondoa vichujio</a>{% endif %}
+  </form>
+
+  <div class="ledger-count">
+    <span>Rekodi <b>{{ page.paginator.count }}</b>{% if filtering %} zimepatikana{% endif %}{% if page.paginator.num_pages > 1 %} · ukurasa {{ page.number }} kati ya {{ page.paginator.num_pages }}{% endif %}</span>
+    {% if found %}<span>Kilichochujwa: mapato <b class="c-leaf">{{ found.income|money }}</b> · matumizi <b class="c-rose">{{ found.spending|money }}</b>{% if found.saved %} · akiba <b>{{ found.saved|money }}</b>{% endif %}</span>{% endif %}
+  </div>
+
+  {% if entries %}
+  <div class="table-responsive">
+    <table class="table table-hover table-stack" id="ledger-table">
+      <thead><tr><th>Tarehe</th><th>Aina</th><th>Maelezo</th><th class="text-end">Kiasi (TSH)</th><th></th></tr></thead>
+      <tbody>
+      {% for e in entries %}
+        <tr>
+          <td class="span-2"><div class="d-flex align-items-center gap-3">
+            <div class="date-chip"><b>{{ e.date|date:"d" }}</b><small>{{ e.date|date:"M" }}</small></div>
+            <span class="text-muted small">{{ e.date|date:"D, j M Y" }}</span>
+          </div></td>
+          <td data-label="Aina"><span class="kind-tag {% if e.is_income %}in{% elif e.is_saving %}save{% else %}out{% endif %}">{{ e.type }}</span></td>
+          <td data-label="Maelezo"><div class="cell-main">{{ e.title }}</div>{% if e.notes %}<div class="cell-sub">{{ e.notes|truncatechars:70 }}</div>{% endif %}</td>
+          <td data-label="Kiasi" class="text-md-end"><span class="amount {% if e.is_income %}c-leaf{% elif not e.is_saving %}c-rose{% endif %}">{% if e.is_income %}+{% else %}−{% endif %}{{ e.amount|money }}</span></td>
+          <td class="span-2"><div class="row-actions">
+            {% if e.is_income %}
+            <a href="{% url 'income_update' e.id %}" class="btn btn-ghost btn-icon btn-sm" title="Hariri"><i class="bi bi-pencil"></i></a>
+            <a href="{% url 'income_delete' e.id %}" class="btn btn-soft-danger btn-icon btn-sm" title="Futa"><i class="bi bi-trash3"></i></a>
+            {% else %}
+            <a href="{% url 'expense_update' e.id %}" class="btn btn-ghost btn-icon btn-sm" title="Hariri"><i class="bi bi-pencil"></i></a>
+            <a href="{% url 'expense_delete' e.id %}" class="btn btn-soft-danger btn-icon btn-sm" title="Futa"><i class="bi bi-trash3"></i></a>
+            {% endif %}
+          </div></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="ledger-pages" aria-label="Kurasa">
+    {% if page.has_previous %}<a class="btn btn-ghost btn-sm" href="?{{ qs_page }}&ukurasa=1">« Mwanzo</a><a class="btn btn-ghost btn-sm" href="?{{ qs_page }}&ukurasa={{ page.previous_page_number }}">‹ Nyuma</a>{% endif %}
+    <span class="small fw-semibold">Ukurasa {{ page.number }} / {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a class="btn btn-ghost btn-sm" href="?{{ qs_page }}&ukurasa={{ page.next_page_number }}">Mbele ›</a><a class="btn btn-ghost btn-sm" href="?{{ qs_page }}&ukurasa={{ page.paginator.num_pages }}">Mwisho »</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+  <div class="empty py-4">
+    {% if filtering %}<h3 style="font-size:1.1rem">Hakuna kilichopatikana</h3><p class="small">Badilisha neno la kutafuta au ondoa vichujio.</p><a href="?mwezi={{ month_value }}" class="btn btn-ghost btn-sm">Ondoa vichujio</a>
+    {% else %}<h3 style="font-size:1.1rem">Hakuna mapato wala matumizi {{ month_label }}</h3><p class="small">Chagua mwezi mwingine juu, au ongeza rekodi.</p>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_head %}
+<style>
+  .month-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; }
+  .month-bar input[type=month] { max-width: 190px; }
+  .month-totals { position: sticky; top: 8px; z-index: 5; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; padding: 14px 18px; }
+  .month-totals .label { display: block; font-size: .7rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 2px; }
+  @media (max-width: 767px) { .month-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } .month-totals > div:last-child { grid-column: span 2; } }
+  .ledger-filters { justify-content: flex-start; }
+  .ledger-filters select { width: auto; }
+  .ledger-count { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 20px; font-size: .84rem; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .kind-tag { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .72rem; font-weight: 800; }
+  .kind-tag.in { background: var(--leaf-soft); color: var(--leaf); }
+  .kind-tag.out { background: var(--rose-soft); color: var(--rose); }
+  .kind-tag.save { background: var(--surface-2); color: var(--ink); }
+  .ledger-pages { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 14px; border-top: 1px solid var(--line); }
+</style>
+{% endblock %}

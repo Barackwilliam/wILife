@@ -662,3 +662,103 @@ class MonthlyStatementTests(TestCase):
         self.assertContains(r, "monthly-table")
         r = self.client.get("/dashboard/?miezi=zote")
         self.assertContains(r, "Januari 2025")
+
+
+class MoneyLedgerTests(TestCase):
+    """Jedwali moja la mapato na matumizi ya mwezi (/money/) likiwa na rekodi nyingi."""
+
+    def setUp(self):
+        from datetime import date
+        from core.models import Expense, Income
+        self.user = User.objects.create_user("daftari", password="pass12345")
+        incomes = [Income(user=self.user, amount=1000 + i, source=f"Mteja {i}", date=date(2026, 11, 1 + i % 30))
+                   for i in range(150)]
+        incomes.append(Income(user=self.user, amount=777777, source="Kazi ya JamiiTek", notes="website ya duka",
+                              date=date(2026, 11, 15)))
+        Income.objects.bulk_create(incomes)
+        cats = ["food", "transport", "bills", "savings"]
+        Expense.objects.bulk_create([Expense(user=self.user, amount=500 + i, category=cats[i % 4],
+                                             notes=f"rekodi {i}", date=date(2026, 11, 1 + i % 30))
+                                     for i in range(200)])
+        Income.objects.create(user=self.user, amount=5, source="Oktoba", date=date(2026, 10, 31))
+        other = User.objects.create_user("jirani", password="pass12345")
+        Income.objects.create(user=other, amount=999999, source="Mteja 1", date=date(2026, 11, 3))
+        self.client.login(username="daftari", password="pass12345")
+
+    def test_month_totals_and_pages(self):
+        from decimal import Decimal
+        from core import ledger
+        from core.models import Expense, Income
+        data = ledger.month_ledger(self.user, ledger.parse_month("2026-11", timezone.localdate()))
+        self.assertEqual(data["rows"].count(), 351)
+        inc = sum(1000 + i for i in range(150)) + 777777
+        self.assertEqual(data["month"]["income"], Decimal(inc))
+        spend = sum(500 + i for i in range(200) if i % 4 != 3)
+        self.assertEqual(data["month"]["spending"], Decimal(spend))
+        self.assertEqual(data["month"]["saved"], Decimal(sum(500 + i for i in range(200) if i % 4 == 3)))
+        r = self.client.get("/money/?mwezi=2026-11")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.context["entries"]), 50)
+        self.assertEqual(r.context["page"].paginator.num_pages, 8)
+        self.assertContains(r, "Novemba 2026")
+        self.assertNotContains(r, "999,999")                         # mtumiaji mwingine haonekani
+        dates = [e["date"] for e in r.context["entries"]]
+        self.assertEqual(dates, sorted(dates, reverse=True))         # mpya kwanza
+        r = self.client.get("/money/?mwezi=2026-11&ukurasa=8")
+        self.assertEqual(len(r.context["entries"]), 1)
+        self.assertEqual(Income.objects.count() + Expense.objects.count(), 353)
+
+    def test_filters_search_sort(self):
+        r = self.client.get("/money/?mwezi=2026-11&aina=mapato")
+        self.assertEqual(r.context["page"].paginator.count, 151)
+        self.assertTrue(all(e["is_income"] for e in r.context["entries"]))
+        r = self.client.get("/money/?mwezi=2026-11&aina=akiba")
+        self.assertEqual(r.context["page"].paginator.count, 50)
+        r = self.client.get("/money/?mwezi=2026-11&aina=matumizi")
+        self.assertEqual(r.context["page"].paginator.count, 150)
+        r = self.client.get("/money/?mwezi=2026-11&kundi=transport")
+        self.assertEqual(r.context["page"].paginator.count, 50)
+        r = self.client.get("/money/?mwezi=2026-11&q=duka")             # maelezo ya mapato
+        self.assertEqual([e["title"] for e in r.context["entries"]], ["Kazi ya JamiiTek"])
+        self.assertEqual(r.context["found"]["income"], 777777)
+        r = self.client.get("/money/?mwezi=2026-11&q=usafiri")          # jina la kundi kwa Kiswahili
+        self.assertEqual(r.context["page"].paginator.count, 50)
+        r = self.client.get("/money/?mwezi=2026-11&panga=kubwa")
+        self.assertEqual(r.context["entries"][0]["amount"], 777777)
+        r = self.client.get("/money/?mwezi=2026-11&panga=ndogo")
+        self.assertEqual(r.context["entries"][0]["amount"], 500)
+
+    def test_bad_month_falls_back_and_nav(self):
+        r = self.client.get("/money/?mwezi=mbaya")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.context["nav"]["is_current"])
+        self.assertIsNone(r.context["nav"]["next"])
+        r = self.client.get("/money/?mwezi=2026-10")
+        self.assertEqual(r.context["page"].paginator.count, 1)
+        self.assertEqual(r.context["nav"]["prev"].month, 9)
+
+    def test_login_required(self):
+        self.client.logout()
+        self.assertEqual(self.client.get("/money/").status_code, 302)
+
+    def test_income_and_expense_lists_are_paged(self):
+        r = self.client.get("/expense/")
+        self.assertEqual(len(r.context["expenses"]), 50)
+        self.assertEqual(r.context["count"], 200)
+        r = self.client.get("/expense/?q=rekodi 199")
+        self.assertEqual(r.context["page"].paginator.count, 1)
+        r = self.client.get("/income/?q=jamiitek")
+        self.assertEqual(r.context["page"].paginator.count, 1)
+        r = self.client.get("/income/?page=4")
+        self.assertEqual(r.context["page"].number, 4)
+
+    def test_statement_by_year(self):
+        from datetime import date
+        from core.savings import monthly_statement
+        st = monthly_statement(self.user, today=date(2026, 12, 16), year=2026)
+        self.assertEqual(st["years"], [2026])
+        self.assertEqual(st["rows"][0]["label"], "Desemba 2026")
+        self.assertEqual(st["rows"][-1]["label"], "Oktoba 2026")
+        r = self.client.get("/dashboard/?mwaka=2026")
+        self.assertContains(r, "year-chips")
+        self.assertContains(r, "/money/?mwezi=2026-11")
