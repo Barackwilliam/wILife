@@ -7,6 +7,7 @@ Google (HTTP 404), tunauliza orodha ya model zilizopo na kuchagua "flash" bora.
 
 import logging
 import re
+import time
 
 import requests
 from django.conf import settings
@@ -19,6 +20,12 @@ DEFAULT_MODEL = "gemini-3.8-flash"
 PREFERRED = ("gemini-3.8-flash", "gemini-3.1-pro-preview", "gemini-flash-latest", "gemini-2.5-flash",
              "gemini-2.0-flash", "gemini-2.5-pro")
 _replacements = {}
+# Seva za Google zimejaa ("high demand") au kikomo cha dakika: jaribu tena baada ya
+# sekunde hizi, kisha jaribu model nyingine ya Gemini kabla ya kumwachia Groq.
+BUSY = (429, 500, 503)
+RETRY_WAITS = (2, 5)
+_models_cache = {"at": 0.0, "ids": []}
+last_used = {"model": ""}   # model ya Gemini iliyojibu mara ya mwisho (kwa kitufe cha "Jaribu")
 
 
 class GeminiError(Exception):
@@ -34,11 +41,15 @@ def _key():
 
 
 def available_models(timeout=10):
+    if _models_cache["ids"] and time.monotonic() - _models_cache["at"] < 3600:
+        return list(_models_cache["ids"])
     r = requests.get(f"{BASE}/models", params=_key(), timeout=timeout)
     if r.status_code != 200:
         raise GeminiError(f"gemini models HTTP {r.status_code}: {r.text[:200]}")
-    return [m["name"].split("/", 1)[-1] for m in r.json().get("models", [])
-            if "generateContent" in m.get("supportedGenerationMethods", [])]
+    ids = [m["name"].split("/", 1)[-1] for m in r.json().get("models", [])
+           if "generateContent" in m.get("supportedGenerationMethods", [])]
+    _models_cache.update(at=time.monotonic(), ids=ids)
+    return ids
 
 
 def _version(name):
@@ -69,6 +80,26 @@ def replacement_models(current, error_text=""):
     return [n for n in out if not (n in seen or seen.add(n)) and n != current]
 
 
+def backup_models(current):
+    """
+    Model nyingine za Gemini za kujaribu pale `current` imejaa (503/429): flash
+    nyingine mpya zaidi, kisha flash-lite, kisha pro. Haziwekwi kama mbadala wa
+    kudumu — msongamano ni wa muda.
+    """
+    try:
+        ids = available_models()
+    except (GeminiError, requests.RequestException):
+        ids = []
+    special = ("tts", "image", "audio", "live", "embedding", "thinking", "exp", "computer", "robotics")
+    usable = [n for n in ids if n.startswith("gemini-") and n != current and not any(x in n for x in special)
+              and _version(n) >= 3]
+    usable.sort(key=lambda n: _version(n), reverse=True)
+    flash = [n for n in usable if "flash" in n and "lite" not in n]
+    lite = [n for n in usable if "flash" in n and "lite" in n]
+    pro = [n for n in usable if "pro" in n]
+    return (flash + lite + pro)[:3]
+
+
 def thinking_config(name):
     """
     Kiwango cha chini cha "kufikiri" kinachokubalika na model (kasi + tokens chache).
@@ -94,6 +125,35 @@ def generation_config(name, temperature, max_tokens, json_mode=False, thinking=T
     return config
 
 
+def _daily_quota_gone(r):
+    """429 ya kikomo cha siku haitapona kwa kusubiri sekunde chache."""
+    return r.status_code == 429 and "perday" in r.text.replace("_", "").replace(" ", "").lower()
+
+
+def _when_busy(post, current, r):
+    """
+    Gemini imejibu 503/500/429: subiri kidogo ujaribu tena model ileile, kisha
+    jaribu model nyingine za Gemini. Inarudisha jibu la mwisho (200 au kosa).
+    """
+    if not _daily_quota_gone(r):
+        for wait in RETRY_WAITS:
+            log.warning("gemini %s busy (HTTP %s); retrying in %ss", current, r.status_code, wait)
+            time.sleep(wait)
+            r = post(current)
+            if r.status_code not in BUSY:
+                return r
+    for name in backup_models(current):
+        log.warning("gemini %s busy (HTTP %s); trying %s", current, r.status_code, name)
+        r2 = post(name)
+        if r2.status_code == 200:
+            return r2
+        if r2.status_code in BUSY or r2.status_code == 404:
+            r = r2 if r2.status_code != 404 else r
+            continue
+        return r2
+    return r
+
+
 def chat(system, user_content, model=None, max_tokens=900, temperature=0.3, timeout=30, json_mode=False):
     """Rudisha jibu la maandishi. GeminiError kwa kosa lolote."""
     if not enabled():
@@ -111,6 +171,8 @@ def chat(system, user_content, model=None, max_tokens=900, temperature=0.3, time
             # model hii haikubali thinkingConfig tuliyotuma -> jaribu tena bila
             log.warning("gemini %s rejected thinkingConfig; retrying without", name)
             r = post(name, thinking=False)
+        if r.status_code == 200:
+            last_used["model"] = name
         return r
 
     r = post(current)
@@ -123,9 +185,12 @@ def chat(system, user_content, model=None, max_tokens=900, temperature=0.3, time
             break
         log.warning("gemini model %s is unavailable; trying %s", current, replacement)
         tried.add(replacement)
+        current = replacement
         r = post(replacement)
         if r.status_code == 200:
             _replacements[wanted] = replacement
+    if r.status_code in BUSY:
+        r = _when_busy(post, current, r)
     if r.status_code != 200:
         raise GeminiError(f"gemini HTTP {r.status_code}: {r.text[:300]}")
     data = r.json()

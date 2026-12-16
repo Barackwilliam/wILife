@@ -603,3 +603,62 @@ class ChannelsStatusPageTests(TestCase):
         page = r.content.decode()
         self.assertIn("uscan QR", page)
         self.assertIn("Imeshindwa: bridge HTTP 503", page)
+
+
+class MonthlyStatementTests(TestCase):
+    def setUp(self):
+        from datetime import date
+        from core.models import Expense, Income
+        self.user = User.objects.create_user("mwezi", password="pass12345")
+        self.today = date(2026, 12, 16)
+        Income.objects.create(user=self.user, amount=500000, source="Mteja", date=date(2026, 12, 1))
+        Income.objects.create(user=self.user, amount=100000, source="Mteja", date=date(2026, 12, 31))
+        Expense.objects.create(user=self.user, amount=200000, category="food", date=date(2026, 12, 10))
+        Expense.objects.create(user=self.user, amount=50000, category="savings", date=date(2026, 12, 20))
+        Income.objects.create(user=self.user, amount=300000, source="Mteja", date=date(2026, 10, 5))
+        Expense.objects.create(user=self.user, amount=400000, category="bills", date=date(2026, 10, 30))
+        Income.objects.create(user=self.user, amount=1, source="zamani", date=date(2025, 1, 1))
+        other = User.objects.create_user("mwingine", password="pass12345")
+        Income.objects.create(user=other, amount=999999, source="x", date=date(2026, 12, 5))
+
+    def test_whole_months_newest_first(self):
+        from decimal import Decimal
+        from core.savings import monthly_statement
+        st = monthly_statement(self.user, today=self.today)
+        rows = st["rows"]
+        self.assertEqual(len(rows), 12)
+        self.assertEqual(rows[0]["label"], "Desemba 2026")
+        self.assertTrue(rows[0]["is_current"])
+        self.assertEqual(rows[0]["period"], "1 – 31 Des")
+        self.assertEqual(rows[0]["income"], Decimal("600000"))      # tarehe 1 na 31 zote ndani
+        self.assertEqual(rows[0]["spending"], Decimal("200000"))    # akiba haihesabiwi
+        self.assertEqual(rows[0]["saved"], Decimal("50000"))
+        self.assertEqual(rows[0]["net"], Decimal("350000"))
+        self.assertEqual(rows[0]["spend_pct"], 33)
+        self.assertEqual(rows[1]["income"], 0)                       # Novemba tupu
+        self.assertIsNone(rows[1]["spend_pct"])
+        self.assertEqual(rows[2]["label"], "Oktoba 2026")
+        self.assertEqual(rows[2]["net"], Decimal("-100000"))
+        self.assertTrue(st["more"])                                   # 2025 iko nje ya miezi 12
+        self.assertEqual(st["totals"]["income"], Decimal("900000"))
+
+    def test_all_months(self):
+        from core.savings import monthly_statement
+        st = monthly_statement(self.user, today=self.today, months=None)
+        self.assertEqual(st["rows"][-1]["label"], "Januari 2025")
+        self.assertEqual(len(st["rows"]), 24)
+        self.assertFalse(st["more"])
+
+    def test_empty_user(self):
+        from core.savings import monthly_statement
+        u = User.objects.create_user("tupu", password="pass12345")
+        self.assertEqual(monthly_statement(u, today=self.today)["rows"], [])
+
+    def test_dashboard_shows_table(self):
+        self.client.login(username="mwezi", password="pass12345")
+        r = self.client.get("/dashboard/")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Mapato na matumizi kwa mwezi")
+        self.assertContains(r, "monthly-table")
+        r = self.client.get("/dashboard/?miezi=zote")
+        self.assertContains(r, "Januari 2025")

@@ -1196,6 +1196,11 @@ def dashboard(request):
         flow_in.append(float(incomes.filter(date__gte=start, date__lt=end).aggregate(t=Sum('amount'))['t'] or 0))
         flow_out.append(float(expenses.filter(date__gte=start, date__lt=end).aggregate(t=Sum('amount'))['t'] or 0))
 
+    # Mapato na matumizi kwa kila mwezi (tarehe 1 hadi mwisho wa mwezi)
+    from .savings import monthly_statement
+    show_all_months = request.GET.get('miezi') == 'zote'
+    statement = monthly_statement(user, months=None if show_all_months else 12)
+
     hour = _tz.localtime(now).hour
     greeting = 'Habari za asubuhi' if hour < 12 else 'Habari za mchana' if hour < 17 else 'Habari za jioni'
     focus_tasks = list(tasks.filter(status='pending', date__lte=today).order_by('date')[:5])
@@ -1212,6 +1217,8 @@ def dashboard(request):
         'flow_labels': _json.dumps(flow_labels),
         'flow_in': _json.dumps(flow_in),
         'flow_out': _json.dumps(flow_out),
+        'statement': statement,
+        'show_all_months': show_all_months,
         # widget layout
         'widget_order':  widget_order,
         'hidden_widgets': hidden,

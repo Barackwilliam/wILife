@@ -83,6 +83,7 @@ Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha 
 - Email: `EMAIL_CHANNEL_ENABLED`, `RESEND_API_KEY`, `AGENT_EMAIL_FROM`, `AGENT_EMAIL_TO`, `EMAIL_*`
 - LLM: `GROQ_API_KEY`, `GROQ_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL` (default gemini-3.8-flash), `NEWS_MODEL`
 - Gemini 3+: haikubali `thinkingBudget: 0` (400) — `core/gemini.py` inatuma `thinkingLevel` (low; minimal kwa Lite) na ikikataliwa inajaribu tena bila. Gemini 2.5 iliondolewa na Google Desemba 2026.
+- Gemini ikijibu 503/500/429 ("high demand"), `core/gemini.py` inasubiri (2s, 5s) na kujaribu tena, kisha inajaribu model nyingine za Gemini (flash → flash-lite → pro) kabla `core/llm.py` haijamwachia Groq. 429 ya kikomo cha siku haisubiriwi.
 - Habari: `NEWS_ENABLED`, `NEWS_DRAFT_HOUR`, `NEWS_FEEDS`, `INDEXNOW_KEY`, `SOCIAL_LINKS`, `NEWS_CACHE_SECONDS`
 - Soka: `API_FOOTBALL_KEY`, `HIGHLIGHTLY_API_KEY`, `ODDS_API_KEY`, `SCOREBAT_TOKEN`, `YOUTUBE_API_KEY`, `SOKA360_*`, `FOOTBALL_*`
 - Storage: `SUPABASE_BUCKET_NAME`, `SUPABASE_S3_*`, `MEDIA_FILES_OFFLINE` (true = bucket imezimwa, picha zinachorwa na Django), `COVER_CACHE_MAX_ENTRIES`
@@ -116,6 +117,7 @@ Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha 
 ## ✅ Hali ilivyo sasa
 Imekamilika:
 - Msaidizi binafsi: fedha (Excel/PDF), kazi, ratiba, kalenda, afya, malengo, mzunguko wa hedhi
+- Dashboard: jedwali la mapato na matumizi kwa kila mwezi (tarehe 1 hadi mwisho; miezi 12, `?miezi=zote` kwa yote), `core/savings.py` `monthly_statement`; akiba (category savings) ina safu yake, haihesabiwi kama matumizi
 - Agent: brief ya asubuhi, vikumbusho, expiry, goals, weekly review, invoice watch, LeadScout, approvals; channels WhatsApp/Telegram/email
 - Tovuti ya habari: drafts za kila siku, idhini ya batch, SEO (sitemaps, RSS, IndexNow), covers za picha
 - Soka360: live, mechi za leo, matokeo, crests, video za matokeo, utabiri Dixon–Coles + Elo na backtest, odds (The Odds API + odds za mhariri kwenye Admin)
@@ -136,4 +138,4 @@ Inaendelea:
 3. Picha zijazo ziwe nyepesi: covers za mfumo JPEG/WebP badala ya PNG, futa picha ya zamani ikitengenezwa upya
 4. Mahali pa kudumu pa picha bila kadi (R2 inaomba kadi) ili egress ya Supabase ibaki ya database tu
 
-Ilisasishwa mwisho: 2026-12-14
+Ilisasishwa mwisho: 2026-12-16

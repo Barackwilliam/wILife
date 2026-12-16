@@ -264,3 +264,78 @@ def run_watch(now=None, deadline=None, dry_run=False):
                 failed += 1
                 notes.append(f"{job}: {exc}"[:200])
     return {"job": "savings_watch", "sent": sent, "failed": failed, "detail": "; ".join(notes) or "ok"}
+
+
+# --- Jedwali la mapato na matumizi kwa kila mwezi (dashboard) -----------------
+
+SW_MONTHS_SHORT = ["Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ago", "Sep", "Okt", "Nov", "Des"]
+
+
+def monthly_statement(user, today=None, months=12):
+    """
+    Mapato na matumizi ya kila mwezi kamili (tarehe 1 hadi mwisho wa mwezi), mwezi
+    huu kwanza. `months=None` = miezi yote tangu rekodi ya kwanza. Maswali 3 tu ya
+    database, bila kujali idadi ya miezi.
+
+    Matumizi hayahesabu akiba/uwekezaji (category "savings"); hiyo ina safu yake,
+    na salio = mapato − matumizi − akiba (pesa iliyobaki mkononi).
+    """
+    from django.db.models import Count, Min
+    from django.db.models.functions import TruncMonth
+
+    today = today or timezone.localdate()
+    last = _month_start(today)
+    incomes = Income.objects.filter(user=user, date__lte=month_end(today))
+    expenses = Expense.objects.filter(user=user, date__lte=month_end(today))
+    first_dates = [d for d in (incomes.aggregate(m=Min("date"))["m"], expenses.aggregate(m=Min("date"))["m"]) if d]
+    if not first_dates:
+        return {"rows": [], "totals": None, "more": False}
+    first = _month_start(min(first_dates))
+    start = first
+    if months:
+        y, m = last.year, last.month - (months - 1)
+        while m <= 0:
+            m += 12
+            y -= 1
+        start = max(first, date(y, m, 1))
+
+    def by_month(qs):
+        out = {}
+        for row in (qs.filter(date__gte=start).annotate(mo=TruncMonth("date")).values("mo")
+                    .annotate(t=Sum("amount"), n=Count("id"))):
+            mo = row["mo"]
+            mo = mo.date() if hasattr(mo, "date") else mo
+            out[(mo.year, mo.month)] = (row["t"] or ZERO, row["n"])
+        return out
+
+    inc = by_month(incomes)
+    spend = by_month(expenses.exclude(category=SAVINGS_CATEGORY))
+    saved = by_month(expenses.filter(category=SAVINGS_CATEGORY))
+
+    rows = []
+    cursor = start
+    while cursor <= last:
+        key = (cursor.year, cursor.month)
+        i, i_n = inc.get(key, (ZERO, 0))
+        s, s_n = spend.get(key, (ZERO, 0))
+        a, a_n = saved.get(key, (ZERO, 0))
+        end = month_end(cursor)
+        rows.append({
+            "label": f"{SW_MONTHS[cursor.month - 1]} {cursor.year}",
+            "start": cursor, "end": end,
+            "period": f"1 – {end.day} {SW_MONTHS_SHORT[cursor.month - 1]}",
+            "is_current": cursor == last,
+            "income": i, "spending": s, "saved": a, "net": i - s - a,
+            "spend_pct": int(round(s / i * 100)) if i else None,
+            "entries": i_n + s_n + a_n,
+        })
+        cursor = _next_month(cursor)
+    rows.reverse()
+    t_inc = sum((r["income"] for r in rows), ZERO)
+    t_sp = sum((r["spending"] for r in rows), ZERO)
+    t_sv = sum((r["saved"] for r in rows), ZERO)
+    totals = {"income": t_inc, "spending": t_sp, "saved": t_sv, "net": t_inc - t_sp - t_sv,
+              "spend_pct": int(round(t_sp / t_inc * 100)) if t_inc else None,
+              "months": len(rows),
+              "avg_income": t_inc / len(rows), "avg_spending": t_sp / len(rows)}
+    return {"rows": rows, "totals": totals, "more": bool(months) and start > first}
