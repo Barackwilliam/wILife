@@ -81,7 +81,8 @@ Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha 
 - WhatsApp: `WHATSAPP_ENABLED`, `WHATSAPP_PROVIDER`, `WHATSAPP_BRIDGE_KEY`, `WHATSAPP_BRIDGE_URL`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_CHANNEL`
 - Telegram: `TELEGRAM_ENABLED`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `AGENT_TELEGRAM_CHAT_ID`
 - Email: `EMAIL_CHANNEL_ENABLED`, `RESEND_API_KEY`, `AGENT_EMAIL_FROM`, `AGENT_EMAIL_TO`, `EMAIL_*`
-- LLM: `GROQ_API_KEY`, `GROQ_MODEL`, `GEMINI_API_KEY`, `NEWS_MODEL`
+- LLM: `GROQ_API_KEY`, `GROQ_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL` (default gemini-3.8-flash), `NEWS_MODEL`
+- Gemini 3+: haikubali `thinkingBudget: 0` (400) — `core/gemini.py` inatuma `thinkingLevel` (low; minimal kwa Lite) na ikikataliwa inajaribu tena bila. Gemini 2.5 iliondolewa na Google Desemba 2026.
 - Habari: `NEWS_ENABLED`, `NEWS_DRAFT_HOUR`, `NEWS_FEEDS`, `INDEXNOW_KEY`, `SOCIAL_LINKS`, `NEWS_CACHE_SECONDS`
 - Soka: `API_FOOTBALL_KEY`, `HIGHLIGHTLY_API_KEY`, `ODDS_API_KEY`, `SCOREBAT_TOKEN`, `YOUTUBE_API_KEY`, `SOKA360_*`, `FOOTBALL_*`
 - Storage: `SUPABASE_BUCKET_NAME`, `SUPABASE_S3_*`, `MEDIA_FILES_OFFLINE` (true = bucket imezimwa, picha zinachorwa na Django), `COVER_CACHE_MAX_ENTRIES`

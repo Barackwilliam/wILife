@@ -1215,14 +1215,38 @@ class GeminiAndModelChoiceTests(TestCase):
         from core import llm
         from news.models import EditorSettings
         cfg = EditorSettings.load()
-        cfg.ai_model = "gemini:gemini-2.5-pro"
+        cfg.ai_model = "gemini:gemini-3.1-pro-preview"
         cfg.save()
         with mock.patch("core.gemini.chat", return_value=json.dumps(ARTICLE_JSON)) as g, \
              mock.patch("core.groq.chat") as q:
             writer.write_news("Tanzania", fake_item(1, "tanzania"))
-        self.assertEqual(g.call_args.kwargs["model"], "gemini-2.5-pro")
+        self.assertEqual(g.call_args.kwargs["model"], "gemini-3.1-pro-preview")
         self.assertFalse(q.called)
-        self.assertEqual(llm.selected(), "gemini:gemini-2.5-pro")
+        self.assertEqual(llm.selected(), "gemini:gemini-3.1-pro-preview")
+
+    def test_old_gemini_25_choice_moves_to_new_model(self):
+        from core import llm
+        from news.models import EditorSettings
+        EditorSettings.objects.filter(pk=EditorSettings.load().pk).update(ai_model="gemini:gemini-2.5-flash")
+        self.assertEqual(llm.selected(), "gemini:gemini-3.8-flash")
+
+    def test_gemini_3_uses_thinking_level_not_budget(self):
+        from core import gemini
+        with mock.patch("core.gemini.requests.post", return_value=_http(200, GEMINI_OK)) as post:
+            gemini.chat("s", "u", model="gemini-3.8-flash", max_tokens=500)
+        config = post.call_args.kwargs["json"]["generationConfig"]
+        self.assertEqual(config["thinkingConfig"], {"thinkingLevel": "low"})
+        self.assertEqual(config["maxOutputTokens"], 1524)
+        self.assertEqual(gemini.thinking_config("gemini-3.5-flash-lite"), {"thinkingLevel": "minimal"})
+        self.assertIn("gemini-3.8-flash:generateContent", post.call_args.args[0])
+
+    def test_rejected_thinking_config_is_retried_without_it(self):
+        from core import gemini
+        bad = _http(400, {"error": {"code": 400, "status": "INVALID_ARGUMENT"}})
+        with mock.patch("core.gemini.requests.post", side_effect=[bad, _http(200, GEMINI_OK)]) as post:
+            self.assertEqual(gemini.chat("s", "u", model="gemini-3.8-flash"), "Habari njema kwa Kiswahili.")
+        self.assertNotIn("thinkingConfig", post.call_args.kwargs["json"]["generationConfig"])
+        self.assertEqual(post.call_count, 2)
 
     def test_gemini_limit_falls_back_to_groq(self):
         from core import gemini, llm
@@ -1242,14 +1266,14 @@ class GeminiAndModelChoiceTests(TestCase):
         owner = User.objects.create_superuser("owner", "o@x.com", "x")
         self.client.force_login(owner)
         r = self.client.get("/habari-admin/agiza/")
-        self.assertContains(r, "Gemini 2.5 Flash")
+        self.assertContains(r, "Gemini 3.8 Flash")
         self.assertContains(r, "Tumia hii")
         self.client.post("/habari-admin/agiza/", {"action": "ai_model", "ai_model": "groq:openai/gpt-oss-120b"})
         self.assertEqual(EditorSettings.load().ai_model, "groq:openai/gpt-oss-120b")
         self.client.post("/habari-admin/agiza/", {"action": "ai_model", "ai_model": "evil:model"})
         self.assertEqual(EditorSettings.load().ai_model, "groq:openai/gpt-oss-120b")
         with mock.patch("core.gemini.chat", return_value="Habari sahihi ni msingi wa jamii."):
-            r = self.client.post("/habari-admin/agiza/", {"action": "ai_test", "ai_model": "gemini:gemini-2.5-flash"},
+            r = self.client.post("/habari-admin/agiza/", {"action": "ai_test", "ai_model": "gemini:gemini-3.8-flash"},
                                  follow=True)
         self.assertContains(r, "Habari sahihi ni msingi wa jamii.")
 
@@ -1258,7 +1282,7 @@ class GeminiAndModelChoiceTests(TestCase):
         EditorSettings.load()
         owner = User.objects.create_superuser("owner", "o@x.com", "x")
         self.client.force_login(owner)
-        self.assertContains(self.client.get("/admin/news/editorsettings/"), "Gemini 2.5 Flash")
+        self.assertContains(self.client.get("/admin/news/editorsettings/"), "Gemini 3.8 Flash")
 
 
 @override_settings(GEMINI_API_KEY="g-key", GROQ_API_KEY="q-key")

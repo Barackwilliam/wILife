@@ -1,7 +1,7 @@
 """
 Mwandishi wa AI mmoja kwa mfumo mzima — Gemini au Groq, kwa chaguo la mhariri.
 
-Chaguo linahifadhiwa kwenye EditorSettings.ai_model ("gemini:gemini-2.5-flash",
+Chaguo linahifadhiwa kwenye EditorSettings.ai_model ("gemini:gemini-3.8-flash",
 "groq:openai/gpt-oss-120b", ...) na linabadilishwa kwa kitufe kwenye ukurasa wa
 "Agiza habari" (au Django admin). Mtoa huduma aliyechaguliwa akishindwa
 (kikomo cha bure, mtandao, key haipo), ombi linajaribiwa kwa mwingine mwenye key
@@ -22,12 +22,15 @@ from core import gemini, groq
 log = logging.getLogger("core.agent")
 
 MODELS = [
-    ("gemini:gemini-2.5-flash", "Gemini 2.5 Flash", "Kiswahili bora, haraka — free tier ya Google"),
-    ("gemini:gemini-2.5-pro", "Gemini 2.5 Pro", "Ubora wa juu zaidi; kikomo kidogo cha bure, polepole"),
+    ("gemini:gemini-3.8-flash", "Gemini 3.8 Flash", "Kiswahili bora, haraka — free tier ya Google"),
+    ("gemini:gemini-3.1-pro-preview", "Gemini 3.1 Pro", "Ubora wa juu zaidi; kikomo kidogo cha bure, polepole"),
     ("groq:openai/gpt-oss-120b", "Groq · GPT-OSS 120B", "Bure, haraka sana; Kiswahili kizuri"),
     ("groq:llama-3.3-70b-versatile", "Groq · Llama 3.3 70B", "Bure; Kiswahili cha wastani"),
 ]
 DEFAULT = MODELS[0][0]
+# Chaguo za zamani zilizohifadhiwa kabla Google haijaondoa Gemini 2.5 (Desemba 2026)
+LEGACY = {"gemini:gemini-2.5-flash": "gemini:gemini-3.8-flash",
+          "gemini:gemini-2.5-pro": "gemini:gemini-3.1-pro-preview"}
 
 
 class LLMError(Exception):
@@ -49,6 +52,7 @@ def selected():
         choice = EditorSettings.load().ai_model
     except Exception:   # jedwali halijaundwa bado (migration), n.k.
         choice = ""
+    choice = LEGACY.get(choice, choice)
     return choice if choice in {m[0] for m in MODELS} or ":" in (choice or "") else DEFAULT
 
 

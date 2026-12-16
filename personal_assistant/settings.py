@@ -151,7 +151,7 @@ GROQ_MODEL = env("GROQ_MODEL", "llama-3.3-70b-versatile")
 # Google Gemini (aistudio.google.com → Get API key). Model inachaguliwa kwenye
 # ukurasa wa "Agiza habari"; GEMINI_MODEL ni ya kawaida tu ikikosekana.
 GEMINI_API_KEY = env("GEMINI_API_KEY", "")
-GEMINI_MODEL = env("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = env("GEMINI_MODEL", "gemini-3.8-flash")
 
 # JamiiTek connector
 JAMIITEK_DB_DSN = env("JAMIITEK_DB_DSN", "")
