@@ -658,7 +658,7 @@ class MonthlyStatementTests(TestCase):
         self.client.login(username="mwezi", password="pass12345")
         r = self.client.get("/dashboard/")
         self.assertEqual(r.status_code, 200)
-        self.assertContains(r, "Mapato na matumizi kwa mwezi")
+        self.assertContains(r, "Taarifa ya Mapato na Matumizi ya Kila Mwezi")
         self.assertContains(r, "monthly-table")
         r = self.client.get("/dashboard/?miezi=zote")
         self.assertContains(r, "Januari 2025")

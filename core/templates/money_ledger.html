@@ -1,12 +1,12 @@
 {% extends 'base.html' %}
 {% load wilife %}
-{% block title %}Mapato na matumizi · {{ month_label }}{% endblock %}
-{% block section %}Money{% endblock %}{% block crumb %}Mapato na matumizi{% endblock %}
+{% block title %}Taarifa ya Mapato na Matumizi · {{ month_label }}{% endblock %}
+{% block section %}Money{% endblock %}{% block crumb %}Taarifa ya mwezi{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
     <span class="eyebrow">Mwezi mmoja, jedwali moja</span>
-    <h1 class="page-title">Mapato na matumizi · {{ month_label }}</h1>
+    <h1 class="page-title">Taarifa ya Mapato na Matumizi · {{ month_label }}</h1>
     <p class="page-sub">Tarehe {{ start|date:"j" }} hadi {{ end|date:"j" }} {{ month_label }}{% if nav.is_current %} · hadi leo {{ today|date:"j" }}{% endif %}</p>
   </div>
   <div class="page-actions">
