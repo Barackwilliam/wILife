@@ -1,0 +1,7 @@
+{% if page.paginator.num_pages > 1 %}
+<nav class="d-flex align-items-center justify-content-center gap-2 flex-wrap p-3" style="border-top:1px solid var(--line)" aria-label="Pages">
+  {% if page.has_previous %}<a class="btn btn-ghost btn-sm" href="?{{ qs_page }}{% if qs_page %}&{% endif %}page=1">« First</a><a class="btn btn-ghost btn-sm" href="?{{ qs_page }}{% if qs_page %}&{% endif %}page={{ page.previous_page_number }}">‹ Prev</a>{% endif %}
+  <span class="small fw-semibold">Page {{ page.number }} / {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn btn-ghost btn-sm" href="?{{ qs_page }}{% if qs_page %}&{% endif %}page={{ page.next_page_number }}">Next ›</a><a class="btn btn-ghost btn-sm" href="?{{ qs_page }}{% if qs_page %}&{% endif %}page={{ page.paginator.num_pages }}">Last »</a>{% endif %}
+</nav>
+{% endif %}

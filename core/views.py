@@ -174,13 +174,29 @@ def dashboard(request):
 
 # CRUD Views for Income
 
+def _paged(request, qs, search_q):
+    """Tafuta upande wa server na kata kurasa za 50, ili orodha ndefu isisomwe yote."""
+    from django.core.paginator import Paginator
+    q = (request.GET.get('q') or '').strip()
+    if q:
+        qs = qs.filter(search_q(q))
+    page = Paginator(qs, 50).get_page(request.GET.get('page'))
+    keep = request.GET.copy()
+    keep.pop('page', None)
+    return page, q, keep.urlencode()
+
+
 @login_required
 def income_list(request):
-    incomes = Income.objects.filter(user=request.user).order_by('-date')
+    from django.db.models import Q
+    incomes = Income.objects.filter(user=request.user).order_by('-date', '-id')
     month_start = date.today().replace(day=1)
     top = incomes.values('source').annotate(total=Sum('amount')).order_by('-total').first()
+    page, q, qs_page = _paged(request, incomes, lambda t: Q(source__icontains=t) | Q(notes__icontains=t))
     return render(request, 'income_list.html', {
-        'incomes': incomes,
+        'incomes': page.object_list,
+        'page': page, 'q': q, 'qs_page': qs_page,
+        'count': incomes.count(),
         'total': incomes.aggregate(t=Sum('amount'))['t'] or 0,
         'month_total': incomes.filter(date__gte=month_start).aggregate(t=Sum('amount'))['t'] or 0,
         'average': incomes.aggregate(a=Avg('amount'))['a'] or 0,
@@ -241,7 +257,8 @@ def income_delete(request, pk):
 
 @login_required
 def expense_list(request):
-    expenses = Expense.objects.filter(user=request.user).order_by('-date')
+    from django.db.models import Q
+    expenses = Expense.objects.filter(user=request.user).order_by('-date', '-id')
     month_start = date.today().replace(day=1)
     total = expenses.aggregate(t=Sum('amount'))['t'] or 0
     labels = dict(Expense.CATEGORY_CHOICES)
@@ -250,8 +267,17 @@ def expense_list(request):
          'total': row['total'], 'pct': round(float(row['total']) / float(total) * 100) if total else 0}
         for row in expenses.values('category').annotate(total=Sum('amount')).order_by('-total')
     ]
+    from .ledger import CATEGORY_SW
+
+    def search(t):
+        cats = [k for k, label in Expense.CATEGORY_CHOICES
+                if t.lower() in str(label).lower() or t.lower() in CATEGORY_SW.get(k, '').lower()]
+        return Q(notes__icontains=t) | Q(category__in=cats)
+    page, q, qs_page = _paged(request, expenses, search)
     return render(request, 'expense_list.html', {
-        'expenses': expenses,
+        'expenses': page.object_list,
+        'page': page, 'q': q, 'qs_page': qs_page,
+        'count': expenses.count(),
         'total': total,
         'month_total': expenses.filter(date__gte=month_start).aggregate(t=Sum('amount'))['t'] or 0,
         'by_category': by_category,
@@ -309,6 +335,37 @@ def expense_delete(request, pk):
         return redirect('expense_list')
     return render(request, 'expense_confirm_delete.html', {'expense': expense})
 
+
+
+@login_required
+def money_ledger(request):
+    """Mapato na matumizi ya mwezi mmoja kwenye jedwali moja: chuja, tafuta, panga, kurasa za 50."""
+    from django.core.paginator import Paginator
+    from . import ledger
+    today = timezone.localdate()
+    month = ledger.parse_month(request.GET.get('mwezi'), today)
+    data = ledger.month_ledger(request.user, month, kind=request.GET.get('aina', ''),
+                              q=request.GET.get('q', ''), category=request.GET.get('kundi', ''),
+                              sort=request.GET.get('panga', 'mpya'))
+    page = Paginator(data['rows'], ledger.PER_PAGE).get_page(request.GET.get('ukurasa'))
+    keep = request.GET.copy()
+    keep.pop('ukurasa', None)
+    nav_keep = keep.copy()
+    nav_keep.pop('mwezi', None)
+    return render(request, 'money_ledger.html', {
+        **data,
+        'page': page,
+        'entries': ledger.decorate(page.object_list),
+        'month_label': ledger.month_label(month),
+        'month_value': month.strftime('%Y-%m'),
+        'nav': ledger.month_nav(month, today),
+        'kinds': ledger.KINDS,
+        'sorts': {k: v[0] for k, v in ledger.SORTS.items()},
+        'categories': [(k, ledger.category_label(k)) for k, _ in Expense.CATEGORY_CHOICES],
+        'qs_page': keep.urlencode(),
+        'qs_nav': nav_keep.urlencode(),
+        'today': today,
+    })
 
 
 @login_required
@@ -1199,7 +1256,13 @@ def dashboard(request):
     # Mapato na matumizi kwa kila mwezi (tarehe 1 hadi mwisho wa mwezi)
     from .savings import monthly_statement
     show_all_months = request.GET.get('miezi') == 'zote'
-    statement = monthly_statement(user, months=None if show_all_months else 12)
+    try:
+        statement_year = int(request.GET.get('mwaka') or 0) or None
+    except ValueError:
+        statement_year = None
+    statement = monthly_statement(user, months=None if show_all_months else 12, year=statement_year)
+    if statement_year not in statement.get('years', []):
+        statement_year = None
 
     hour = _tz.localtime(now).hour
     greeting = 'Habari za asubuhi' if hour < 12 else 'Habari za mchana' if hour < 17 else 'Habari za jioni'
@@ -1218,7 +1281,8 @@ def dashboard(request):
         'flow_in': _json.dumps(flow_in),
         'flow_out': _json.dumps(flow_out),
         'statement': statement,
-        'show_all_months': show_all_months,
+        'show_all_months': show_all_months and not statement_year,
+        'statement_year': statement_year,
         # widget layout
         'widget_order':  widget_order,
         'hidden_widgets': hidden,

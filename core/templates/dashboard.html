@@ -78,10 +78,16 @@
       <h2 class="panel-title m-0"><span class="ico t-brand"><i class="bi bi-table"></i></span>Mapato na matumizi kwa mwezi</h2>
       <div class="d-flex align-items-center gap-3">
         <span class="text-muted small fw-semibold">Tarehe 1 hadi mwisho wa kila mwezi{% if statement.totals %} · miezi {{ statement.totals.months }}{% endif %}</span>
-        {% if statement.more %}<a href="?miezi=zote#monthly-statement" class="panel-link">Miezi yote <i class="bi bi-arrow-right"></i></a>
-        {% elif show_all_months %}<a href="{% url 'dashboard' %}#monthly-statement" class="panel-link">Miezi 12 <i class="bi bi-arrow-right"></i></a>{% endif %}
+        <a href="{% url 'money_ledger' %}" class="panel-link">Rekodi zote za mwezi <i class="bi bi-arrow-right"></i></a>
       </div>
     </div>
+    {% if statement.years %}
+    <div class="year-chips" aria-label="Chagua kipindi">
+      <a href="{% url 'dashboard' %}#monthly-statement" class="{% if not statement_year and not show_all_months %}on{% endif %}">Miezi 12</a>
+      {% for y in statement.years %}<a href="?mwaka={{ y }}#monthly-statement" class="{% if y == statement_year %}on{% endif %}">{{ y }}</a>{% endfor %}
+      {% if statement.more or show_all_months %}<a href="?miezi=zote#monthly-statement" class="{% if show_all_months %}on{% endif %}">Miezi yote</a>{% endif %}
+    </div>
+    {% endif %}
     {% if statement.rows %}
     <div class="table-responsive">
       <table class="table table-hover table-stack monthly-table">
@@ -99,7 +105,7 @@
           {% for r in statement.rows %}
           <tr{% if r.is_current %} class="is-current"{% endif %}>
             <td class="span-2">
-              <div class="cell-main">{{ r.label }}{% if r.is_current %} <span class="month-now">Mwezi huu</span>{% endif %}</div>
+              <div class="cell-main"><a href="{% url 'money_ledger' %}?mwezi={{ r.start|date:'Y-m' }}" class="month-link" title="Fungua rekodi za {{ r.label }}">{{ r.label }} <i class="bi bi-box-arrow-up-right small"></i></a>{% if r.is_current %} <span class="month-now">Mwezi huu</span>{% endif %}</div>
               <div class="cell-sub">{{ r.period }}{% if r.is_current %} · hadi leo {{ today|date:"j" }}{% endif %} · rekodi {{ r.entries }}</div>
             </td>
             <td data-label="Mapato" class="text-md-end"><span class="amount c-leaf">{% if r.income %}{{ r.income|money }}{% else %}<span class="text-muted">—</span>{% endif %}</span></td>

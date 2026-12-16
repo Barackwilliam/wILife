@@ -12,6 +12,7 @@ from . import views
 urlpatterns = [
     path('app/', views.home, name='home'),
     path('dashboard/', views.dashboard, name='dashboard'),
+    path('money/', views.money_ledger, name='money_ledger'),
     path('income/', views.income_list, name='income_list'),
     path('income/add/', views.income_create, name='income_create'),
     path('income/<int:pk>/edit/', views.income_update, name='income_update'),

@@ -18,7 +18,7 @@
 <div class="row g-3 mb-4">
   <div class="col-lg-4">
     <div class="row g-3">
-      <div class="col-sm-6 col-lg-12 reveal"><div class="panel stat hover-lift"><div class="top"><span class="label">All-time spending</span><span class="ico-chip t-rose"><i class="bi bi-receipt"></i></span></div><div class="value"><small>Tsh</small> <span data-count="{{ total|floatformat:0 }}">{{ total|money }}</span></div><div class="foot">{{ expenses|length }} transaction{{ expenses|length|pluralize }}</div></div></div>
+      <div class="col-sm-6 col-lg-12 reveal"><div class="panel stat hover-lift"><div class="top"><span class="label">All-time spending</span><span class="ico-chip t-rose"><i class="bi bi-receipt"></i></span></div><div class="value"><small>Tsh</small> <span data-count="{{ total|floatformat:0 }}">{{ total|money }}</span></div><div class="foot">{{ count }} transaction{{ count|pluralize }}</div></div></div>
       <div class="col-sm-6 col-lg-12 reveal"><div class="panel stat hover-lift"><div class="top"><span class="label">This month</span><span class="ico-chip t-brand"><i class="bi bi-calendar2-month"></i></span></div><div class="value"><small>Tsh</small> <span data-count="{{ month_total|floatformat:0 }}">{{ month_total|money }}</span></div><div class="foot">Since the 1st</div></div></div>
     </div>
   </div>
@@ -42,11 +42,11 @@
   </div>
 </div>
 
-{% if expenses %}
+{% if count %}
 <div class="table-wrap reveal">
   <div class="table-toolbar">
-    <div class="search-field"><i class="bi bi-search"></i><input class="form-control" placeholder="Search expenses…" data-filter-target="#expense-table tbody tr"></div>
-    <span class="text-muted small fw-semibold">{{ expenses|length }} record{{ expenses|length|pluralize }}</span>
+    <form method="get" class="search-field"><i class="bi bi-search"></i><input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Search expenses…" aria-label="Search"></form>
+    <span class="text-muted small fw-semibold">{{ page.paginator.count }} record{{ page.paginator.count|pluralize }}{% if q %} found · <a href="?">clear</a>{% endif %} · <a href="{% url 'money_ledger' %}">Mwezi kwa mwezi</a></span>
   </div>
   <div class="table-responsive">
     <table class="table table-hover table-stack" id="expense-table">
@@ -65,10 +65,13 @@
             <a href="{% url 'expense_delete' expense.id %}" class="btn btn-soft-danger btn-icon btn-sm" title="Delete"><i class="bi bi-trash3"></i></a>
           </div></td>
         </tr>
+      {% empty %}
+        <tr><td colspan="4" class="text-center text-muted py-4">Nothing matches “{{ q }}”.</td></tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
+  {% include 'partials/pager.html' %}
 </div>
 {% else %}
 <div class="panel reveal"><div class="empty">

@@ -1,6 +1,10 @@
 from django import forms
 from django.contrib import admin
+from django.db.models.functions import Coalesce
+from django.utils import timezone
 from django.utils.html import format_html
+
+from news.admin_tools import LargeTableAdmin, badge
 
 from news.models import (Article, Author, ChannelPost, League, EditorSettings, Fixture, FootballState, Highlight, JamiiTekService, Team, VideoChannel, LiveMatch, LiveUpdate,
                          NewsBatch, NewsRequest, Subscriber, EmailSubscriber, DailyCount, HeroPhoto, MatchResult, ModelReport)
@@ -21,11 +25,61 @@ class LiveMatchInline(admin.StackedInline):
               ("competition", "round"), ("venue", "city"), "fixture_id")
 
 
+class OriginFilter(admin.SimpleListFilter):
+    """Habari za kawaida zitenganishwe na kurasa za mechi zinazojiandika zenyewe kila siku."""
+    title = "aina"
+    parameter_name = "aina"
+    LABELS = {"habari": "Habari", "football": "Mechi (soka)", "live": "LIVE",
+              "instagram": "Instagram", "facebook": "Facebook"}
+
+    def lookups(self, request, model_admin):
+        found = set(Article.objects.order_by().values_list("origin", flat=True).distinct())
+        keys = ["habari" if not o else o for o in found]
+        return [(k, self.LABELS.get(k, k.title())) for k in sorted(keys, key=lambda k: (k != "habari", k))]
+
+    def queryset(self, request, queryset):
+        value = self.value()
+        if value == "habari":
+            return queryset.filter(origin="")
+        if value:
+            return queryset.filter(origin=value)
+        return queryset
+
+
+NEWEST = Coalesce("published_at", "created_at")
+
+
 @admin.register(Article)
-class ArticleAdmin(admin.ModelAdmin):
-    list_display = ("title", "category", "status", "published_at", "views", "photo_badge", "view_link")
-    list_filter = ("status", "category")
-    search_fields = ("title", "excerpt", "keywords")
+class ArticleAdmin(LargeTableAdmin):
+    list_display = ("title", "status_badge", "category", "date_col", "views", "photo_badge", "view_link")
+    list_display_links = ("title",)
+    list_filter = ("status", "category", OriginFilter, ("created_at", admin.DateFieldListFilter))
+    search_fields = ("title", "slug", "excerpt", "keywords")
+    search_help_text = "Tafuta kwa kichwa, maneno ya habari, ID, au bandika anwani ya habari (https://www.wlife.online/habari/...)."
+    date_hierarchy = "published_at"
+    ordering = (NEWEST.desc(), "-pk")          # mpya kabisa juu; rasimu zinakaa kwa tarehe ziliyoundwa
+    list_defer = ("body", "sources", "correction", "excerpt", "keywords", "cover_image", "cover_art",
+                  "cover_original", "cover_hd", "photo_size", "live_score")
+
+    STATUS_BADGE = {"draft": ("#b45309", "Rasimu"), "published": ("#15803d", "Imechapishwa"),
+                    "rejected": ("#6b7280", "Imekataliwa")}
+
+    @admin.display(description="Hali", ordering="status")
+    def status_badge(self, obj):
+        if obj.status == "published" and obj.published_at and obj.published_at > timezone.now():
+            return badge("#2563eb", "Imepangwa")
+        color, label = self.STATUS_BADGE.get(obj.status, ("#9ca3af", obj.status))
+        return badge(color, label)
+
+    @admin.display(description="Tarehe", ordering=NEWEST)
+    def date_col(self, obj):
+        when = obj.published_at or obj.created_at
+        local = timezone.localtime(when) if when else None
+        note = "Ilichapishwa" if obj.published_at else "Iliundwa"
+        if not local:
+            return "—"
+        return format_html('{}<br><small style="color:#6b7280">{} · saa {}</small>',
+                           local.strftime("%d/%m/%Y"), note, local.strftime("%H:%M"))
     prepopulated_fields = {"slug": ("title",)}
     readonly_fields = ("photo_info", "views", "created_at", "updated_at", "batch", "slot")
     actions = ["publish_selected", "reprocess_photos"]
@@ -112,8 +166,11 @@ class ArticleInline(admin.TabularInline):
 
 
 @admin.register(NewsBatch)
-class NewsBatchAdmin(admin.ModelAdmin):
+class NewsBatchAdmin(LargeTableAdmin):
     list_display = ("date", "status", "approval")
+    list_filter = ("status",)
+    date_hierarchy = "date"
+    list_defer = ("notes",)
     inlines = [ArticleInline]
 
 
@@ -125,11 +182,14 @@ class JamiiTekServiceAdmin(admin.ModelAdmin):
 
 
 @admin.register(NewsRequest)
-class NewsRequestAdmin(admin.ModelAdmin):
+class NewsRequestAdmin(LargeTableAdmin):
     list_display = ("topic", "category", "status", "via", "found", "created_at")
     list_filter = ("status", "via", "category")
     search_fields = ("topic",)
     raw_id_fields = ("article", "approval")
+    list_select_related = ("article",)
+    date_hierarchy = "created_at"
+    list_defer = ("instructions",)
 
 
 @admin.register(EditorSettings)
@@ -139,10 +199,13 @@ class EditorSettingsAdmin(admin.ModelAdmin):
 
 
 @admin.register(FootballState)
-class FootballStateAdmin(admin.ModelAdmin):
+class FootballStateAdmin(LargeTableAdmin):
     """Maombi ya API-Football kwa siku — kikomo cha bure ni 100."""
     list_display = ("day", "requests", "remaining", "schedule_at", "live_at", "live_mode", "error")
     readonly_fields = ("day", "requests", "remaining", "schedule_at", "live_at", "live_mode", "error", "sample")
+    ordering = ("-day",)
+    date_hierarchy = "day"
+    list_defer = ("sample",)
 
 
 def _send_now(model_admin, request, queryset, kind):
@@ -205,7 +268,7 @@ class FixtureOddsForm(forms.ModelForm):
 
 
 @admin.register(Fixture)
-class FixtureAdmin(admin.ModelAdmin):
+class FixtureAdmin(LargeTableAdmin):
     """Ratiba ya siku (kurasa za Mechi za leo / Matokeo ya jana). Odds za kampuni za hapa zinawekwa hapa."""
     form = FixtureOddsForm
     fieldsets = (
@@ -219,8 +282,10 @@ class FixtureAdmin(admin.ModelAdmin):
                        ("odds_yes", "odds_no"), "odds_clear")}),
     )
     list_display = ("day", "kickoff", "competition", "home", "away", "home_goals", "away_goals", "status", "has_odds")
-    list_filter = ("day", "competition")
-    search_fields = ("home", "away", "competition")
+    list_filter = ("status", "day", "competition")
+    search_fields = ("home", "away", "competition", "=fixture_id")
+    date_hierarchy = "day"
+    ordering = ("-day", "rank", "kickoff")
     actions = ["send_to_soka360"]
 
     @admin.action(description="Tuma video ya matokeo kwenye Soka360 sasa (mechi 1–3)")
@@ -257,36 +322,43 @@ class FixtureAdmin(admin.ModelAdmin):
 
 
 @admin.register(Subscriber)
-class SubscriberAdmin(admin.ModelAdmin):
+class SubscriberAdmin(LargeTableAdmin):
     """Wasomaji waliotuma JIUNGE kupata michezo WhatsApp."""
     list_display = ("phone", "active", "created_at", "sent", "last_slot", "failures")
+    ordering = ("-created_at",)
     list_filter = ("active",)
     search_fields = ("phone",)
 
 
 @admin.register(EmailSubscriber)
-class EmailSubscriberAdmin(admin.ModelAdmin):
+class EmailSubscriberAdmin(LargeTableAdmin):
     """Wasomaji wa michezo kwa email (wamethibitisha kwa link)."""
     list_display = ("email", "confirmed", "active", "created_at", "sent", "last_slot", "failures")
+    ordering = ("-created_at",)
     list_filter = ("confirmed", "active")
     search_fields = ("email",)
     readonly_fields = ("token",)
 
 
 @admin.register(DailyCount)
-class DailyCountAdmin(admin.ModelAdmin):
+class DailyCountAdmin(LargeTableAdmin):
     list_display = ("day", "key", "n")
     list_filter = ("key",)
+    search_fields = ("key",)
+    date_hierarchy = "day"
+    ordering = ("-day", "key")
 
 
 @admin.register(Highlight)
-class HighlightAdmin(admin.ModelAdmin):
+class HighlightAdmin(LargeTableAdmin):
     """Video za magoli (ScoreBat). Video isiyofaa inafutwa hapa — ukurasa wake unatoweka."""
     list_display = ("title", "competition", "date", "created_at")
     list_filter = ("competition",)
     search_fields = ("title", "home", "away")
     readonly_fields = ("key", "videos", "created_at", "updated_at")
     actions = ["send_to_soka360"]
+    date_hierarchy = "date"
+    list_defer = ("videos",)
 
     @admin.action(description="Tuma kwenye Soka360 sasa (video 1–3)")
     def send_to_soka360(self, request, queryset):
@@ -294,7 +366,7 @@ class HighlightAdmin(admin.ModelAdmin):
 
 
 @admin.register(Team)
-class TeamAdmin(admin.ModelAdmin):
+class TeamAdmin(LargeTableAdmin):
     """
     Kurasa za timu (/timu/<slug>/) na nembo za klabu. Utambulisho (intro) unaandikwa hapa; data nyingine ni automatic.
     Klabu ambayo data ya mechi haina nembo (mf. Geita Gold): iongeze hapa ikiwa na URL ya nembo, nchi, na
@@ -353,16 +425,17 @@ class VideoChannelAdmin(admin.ModelAdmin):
 
 
 @admin.register(ChannelPost)
-class ChannelPostAdmin(admin.ModelAdmin):
+class ChannelPostAdmin(LargeTableAdmin):
     """Posti za WhatsApp Channel ya Soka360 (zinatumwa zenyewe — news/soka360.py)."""
     list_display = ("title", "kind", "posted_at", "tries", "error")
-    list_filter = ("kind",)
+    list_filter = ("kind", ("posted_at", admin.EmptyFieldListFilter))
+    date_hierarchy = "created_at"
     search_fields = ("title", "key")
     readonly_fields = ("key", "kind", "title", "posted_at", "tries", "error", "created_at")
 
 
 @admin.register(League)
-class LeagueAdmin(admin.ModelAdmin):
+class LeagueAdmin(LargeTableAdmin):
     """Kurasa za ligi (/ligi/<slug>/) — zinaundwa zenyewe kutoka ratiba; badilisha jina/utangulizi hapa."""
     list_display = ("name", "country", "season", "rank", "standings_at", "active")
     list_editable = ("rank", "active")
@@ -371,12 +444,13 @@ class LeagueAdmin(admin.ModelAdmin):
 
 
 @admin.register(MatchResult)
-class MatchResultAdmin(admin.ModelAdmin):
+class MatchResultAdmin(LargeTableAdmin):
     """Hifadhi ya matokeo inayofundisha utabiri (news/results.py) — inajazwa yenyewe."""
     list_display = ("played_at", "competition", "home", "home_goals", "away_goals", "away", "season")
     list_filter = ("competition", "season")
     search_fields = ("home", "away", "competition")
     date_hierarchy = "played_at"
+    ordering = ("-played_at",)
 
 
 @admin.register(ModelReport)

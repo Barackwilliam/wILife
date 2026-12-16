@@ -5018,3 +5018,50 @@ class HeavyImagesStayOutOfQueriesTest(TestCase):
         a.save()
         png, thumb, title = Article.objects.filter(pk=a.pk).values_list("cover_png", "cover_thumb", "title").get()
         self.assertEqual((bytes(png), bytes(thumb), title), (b"N" * 10, b"T" * 1000, "Mechi mpya"))
+
+
+class AdminLargeTableTests(TestCase):
+    """Jedwali la habari kwenye admin: kurasa, kutafuta kwa anwani/ID, na rasimu za zamani zisikae juu."""
+
+    def setUp(self):
+        from datetime import timedelta
+        from django.contrib.auth.models import User
+        from django.utils import timezone
+        now = timezone.now()
+        User.objects.create_superuser("mhariri", "m@example.com", "pass12345")
+        self.client.login(username="mhariri", password="pass12345")
+        old = Article.objects.create(title="Rasimu ya zamani", slug="rasimu-ya-zamani", category="dunia",
+                                     excerpt="x", body="y", status="rejected")
+        Article.objects.filter(pk=old.pk).update(created_at=now - timedelta(days=60))
+        for i in range(70):
+            Article.objects.create(title=f"Habari {i}", slug=f"habari-{i}", category="tanzania", excerpt="x",
+                                   body="maandishi " * 50, status="published",
+                                   published_at=now - timedelta(hours=i))
+        self.target = Article.objects.create(title="Mechi ya Simba", slug="simba-vs-yanga", category="tanzania",
+                                             excerpt="x", body="y", status="published", origin="football",
+                                             published_at=now - timedelta(days=30))
+
+    def test_changelist_pages_and_order(self):
+        r = self.client.get("/admin/news/article/")
+        self.assertEqual(r.status_code, 200)
+        rows = list(r.context["cl"].result_list)
+        self.assertEqual(len(rows), 50)
+        self.assertEqual(rows[0].title, "Habari 0")                   # mpya kabisa juu
+        self.assertNotIn("Rasimu ya zamani", [a.title for a in rows])
+        self.assertIn("body", rows[0].get_deferred_fields())            # maandishi marefu hayasomwi
+
+    def test_search_by_url_and_id(self):
+        r = self.client.get("/admin/news/article/", {"q": "https://www.wlife.online/habari/tanzania/simba-vs-yanga/"})
+        self.assertEqual([a.pk for a in r.context["cl"].result_list], [self.target.pk])
+        r = self.client.get("/admin/news/article/", {"q": str(self.target.pk)})
+        self.assertIn(self.target.pk, [a.pk for a in r.context["cl"].result_list])
+
+    def test_filter_by_kind_and_status(self):
+        r = self.client.get("/admin/news/article/", {"aina": "football"})
+        self.assertEqual([a.pk for a in r.context["cl"].result_list], [self.target.pk])
+        r = self.client.get("/admin/news/article/", {"status__exact": "rejected"})
+        self.assertContains(r, "Imekataliwa")
+
+    def test_change_view_still_loads_body(self):
+        r = self.client.get(f"/admin/news/article/{self.target.pk}/change/")
+        self.assertEqual(r.status_code, 200)

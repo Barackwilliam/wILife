@@ -271,11 +271,11 @@ def run_watch(now=None, deadline=None, dry_run=False):
 SW_MONTHS_SHORT = ["Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ago", "Sep", "Okt", "Nov", "Des"]
 
 
-def monthly_statement(user, today=None, months=12):
+def monthly_statement(user, today=None, months=12, year=None):
     """
     Mapato na matumizi ya kila mwezi kamili (tarehe 1 hadi mwisho wa mwezi), mwezi
-    huu kwanza. `months=None` = miezi yote tangu rekodi ya kwanza. Maswali 3 tu ya
-    database, bila kujali idadi ya miezi.
+    huu kwanza. `months=None` = miezi yote tangu rekodi ya kwanza; `year=2025` =
+    miezi ya mwaka huo tu. Maswali machache tu ya database, bila kujali idadi ya miezi.
 
     Matumizi hayahesabu akiba/uwekezaji (category "savings"); hiyo ina safu yake,
     na salio = mapato − matumizi − akiba (pesa iliyobaki mkononi).
@@ -284,15 +284,20 @@ def monthly_statement(user, today=None, months=12):
     from django.db.models.functions import TruncMonth
 
     today = today or timezone.localdate()
-    last = _month_start(today)
+    last = this_month = _month_start(today)
     incomes = Income.objects.filter(user=user, date__lte=month_end(today))
     expenses = Expense.objects.filter(user=user, date__lte=month_end(today))
     first_dates = [d for d in (incomes.aggregate(m=Min("date"))["m"], expenses.aggregate(m=Min("date"))["m"]) if d]
     if not first_dates:
-        return {"rows": [], "totals": None, "more": False}
+        return {"rows": [], "totals": None, "more": False, "years": []}
     first = _month_start(min(first_dates))
+    years = list(range(last.year, first.year - 1, -1))
     start = first
-    if months:
+    if year and year in years:
+        start = max(first, date(year, 1, 1))
+        last = min(last, date(year, 12, 1))
+        months = None
+    elif months:
         y, m = last.year, last.month - (months - 1)
         while m <= 0:
             m += 12
@@ -301,7 +306,7 @@ def monthly_statement(user, today=None, months=12):
 
     def by_month(qs):
         out = {}
-        for row in (qs.filter(date__gte=start).annotate(mo=TruncMonth("date")).values("mo")
+        for row in (qs.filter(date__gte=start, date__lte=month_end(last)).annotate(mo=TruncMonth("date")).values("mo")
                     .annotate(t=Sum("amount"), n=Count("id"))):
             mo = row["mo"]
             mo = mo.date() if hasattr(mo, "date") else mo
@@ -324,7 +329,7 @@ def monthly_statement(user, today=None, months=12):
             "label": f"{SW_MONTHS[cursor.month - 1]} {cursor.year}",
             "start": cursor, "end": end,
             "period": f"1 – {end.day} {SW_MONTHS_SHORT[cursor.month - 1]}",
-            "is_current": cursor == last,
+            "is_current": cursor == this_month,
             "income": i, "spending": s, "saved": a, "net": i - s - a,
             "spend_pct": int(round(s / i * 100)) if i else None,
             "entries": i_n + s_n + a_n,
@@ -338,4 +343,4 @@ def monthly_statement(user, today=None, months=12):
               "spend_pct": int(round(t_sp / t_inc * 100)) if t_inc else None,
               "months": len(rows),
               "avg_income": t_inc / len(rows), "avg_spending": t_sp / len(rows)}
-    return {"rows": rows, "totals": totals, "more": bool(months) and start > first}
+    return {"rows": rows, "totals": totals, "more": bool(months) and start > first, "years": years}
