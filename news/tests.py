@@ -4978,6 +4978,53 @@ class MatchPagesStayInSportsTest(TestCase):
         self.assertEqual(self.client.get("/habari/tanzania/").status_code, 200)
 
 
+class RailFillsWithMatchesWhenNewsIsLateTest(TestCase):
+    """"Za hivi punde" isibaki na tarehe za zamani habari zikisubiri idhini: mechi za karibuni ziingie."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.now = timezone.now()
+        self.matches = [Article.objects.create(
+            title=f"Mechi mpya {i} matokeo", category="dunia", excerpt="M", body="Aya.",
+            status="published", published_at=self.now - timedelta(hours=i + 1), origin="football")
+            for i in range(14)]
+
+    def _news(self, n, age):
+        return [Article.objects.create(
+            title=f"Habari ya kawaida {i}", category="tanzania", excerpt="H", body="Aya.",
+            status="published", published_at=self.now - age - timedelta(minutes=i)) for i in range(n)]
+
+    def test_late_news_lets_recent_matches_into_the_rail(self):
+        old = self._news(6, timedelta(days=11))
+        r = self.client.get("/")
+        rail = list(r.context["rail"])
+        shown_in_michezo = {a.pk for a in r.context["sports"]}
+        self.assertTrue(any(a.origin == "football" for a in rail))
+        self.assertFalse({a.pk for a in rail} & shown_in_michezo)
+        self.assertEqual(rail, sorted(rail, key=lambda a: a.published_at, reverse=True))
+        self.assertEqual(rail[0].origin, "football")             # mpya kuliko habari ya Desemba 17
+        self.assertIn(old[4], rail)                               # habari bado zipo chini yake
+        self.assertLessEqual(len(rail), 8)
+        self.assertLessEqual(sum(a.origin == "football" for a in rail), 5)
+        self.assertEqual(r.context["lead"], old[0])               # juu bado ni habari
+
+    def test_fresh_news_keeps_the_rail_news_only(self):
+        self._news(8, timedelta(hours=2))
+        rail = list(self.client.get("/").context["rail"])
+        self.assertTrue(rail)
+        self.assertFalse(any(a.origin == "football" for a in rail))
+
+    def test_matches_older_than_the_last_news_stay_out(self):
+        for m in self.matches:
+            m.published_at = self.now - timedelta(days=30)
+            m.save(update_fields=["published_at"])
+        self._news(6, timedelta(days=11))
+        rail = list(self.client.get("/").context["rail"])
+        self.assertFalse(any(a.origin == "football" for a in rail))
+
+
 class HeavyImagesStayOutOfQueriesTest(TestCase):
     """Picha zilizo ndani ya database (bucket imezimwa) zisisomwe na kila query: egress ya Supabase."""
 
