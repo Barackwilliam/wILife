@@ -209,7 +209,7 @@ def _topics(limit=14, min_count=1):
 @public_page
 def home(request):
     news = list(_news()[:40])
-    sports = list(_sports().select_related("match")[:12])
+    sports = list(_sports().select_related("match")[:20])
     latest = news[:]
     if len(latest) < 4:            # habari bado chache: mechi zijaze juu ukurasa usiwe tupu
         latest += sports[:4 - len(latest)]
@@ -226,16 +226,17 @@ def home(request):
             items = by_cat.get(cat, [])[:n]
         return items
 
+    michezo = [a for a in sports if a.pk not in used][:4]
     week_ago = timezone.now() - timedelta(days=7)
     return render(request, "news/home.html", {
         "lead": lead,
         "stack": stack,
-        "rail": latest[4:12],
+        "rail": _rail(latest[4:], news, sports, used | {a.pk for a in michezo}),
         "tanzania": section("tanzania", 5),
         "afrika": section("afrika", 4),
         "dunia": section("dunia", 3),
         "jamiitek": by_cat.get("jamiitek", [])[:3],
-        "sports": [a for a in sports if a.pk not in used][:4],
+        "sports": michezo,
         "popular": _published().filter(published_at__gte=week_ago).order_by("-views")[:6],
         "topics": _topics(),
         "services": JamiiTekService.objects.filter(active=True)[:6],
@@ -244,6 +245,28 @@ def home(request):
         "videos": _home_videos(),
         "live_v": _live_version(*_live_sets()),
     })
+
+
+RAIL_SIZE = 8
+RAIL_MAX_MATCHES = 5   # nafasi 3 zibaki kwa habari za mwisho
+NEWS_LATE_HOURS = 24   # habari mpya zisipochapishwa kwa saa hizi, mechi za karibuni zinajaza "Za hivi punde"
+
+
+def _rail(items, news, sports, used):
+    """Orodha ya "Za hivi punde". Habari zikichelewa (zinasubiri idhini ya mmiliki), mechi
+    zilizochapishwa baada ya habari ya mwisho zinaingia, kwa mpangilio wa muda, ili orodha
+    isibaki na tarehe za zamani. Mechi zilizo tayari juu au kwenye "Michezo" haziji tena."""
+    newest = news[0].published_at if news else None
+    if newest and newest >= timezone.now() - timedelta(hours=NEWS_LATE_HOURS):
+        return items[:RAIL_SIZE]
+    fresh = [a for a in sports if a.pk not in used and (newest is None or a.published_at > newest)]
+    fresh = fresh[:RAIL_MAX_MATCHES]
+    if not fresh:
+        return items[:RAIL_SIZE]
+    have = {a.pk for a in items}
+    merged = items + [a for a in fresh if a.pk not in have]
+    merged.sort(key=lambda a: a.published_at, reverse=True)
+    return merged[:RAIL_SIZE]
 
 
 def _home_videos():
