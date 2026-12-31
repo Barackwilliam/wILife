@@ -118,7 +118,7 @@ Majina tu, bila values. Values zinakaa kwenye `.env` (haiko kwenye git). Orodha 
 
 ## ✅ Hali ilivyo sasa
 Imekamilika:
-- Salamu ya Mwaka Mpya 2027 (fataki + kadi, SW/EN, mara moja kwa kila kikao, inajifunga baada ya sekunde 8): `news/static/news/newyear.js`, inapakiwa na `news/templates/news/base.html` (kurasa za habari tu). Template inaipakia tarehe 1 Jan 2027 tu (saa za EAT), JS inajizima 2 Jan 00:00 EAT; ondoa baada ya siku hiyo.
+- Salamu ya Mwaka Mpya 2027 (fataki + kadi, SW/EN, mara moja kwa kila kikao, inajifunga baada ya sekunde 8): `news/static/news/newyear.js`, inapakiwa na `news/templates/news/base.html` (kurasa za habari tu). Template inaipakia tarehe 1-7 Jan 2027 tu (saa za EAT, wiki 1 kwa ombi la mmiliki), JS inajizima 8 Jan 00:00 EAT; ondoa baada ya hapo.
 - Msaidizi binafsi: fedha (Excel/PDF), kazi, ratiba, kalenda, afya, malengo, mzunguko wa hedhi
 - Dashboard: jedwali la mapato na matumizi kwa kila mwezi (tarehe 1 hadi mwisho; miezi 12, `?mwaka=2026` kwa mwaka mmoja, `?miezi=zote` kwa yote), `core/savings.py` `monthly_statement`; akiba (category savings) ina safu yake, haihesabiwi kama matumizi. Kila mwezi unafunguka kwenye `/money/?mwezi=YYYY-MM`
 - `/money/` (`core/ledger.py`): mapato na matumizi ya mwezi kwenye jedwali moja (UNION ndani ya database), chuja kwa aina/kundi, tafuta, panga, kurasa za 50, jumla za mwezi zinabaki juu. `/income/` na `/expense/` nazo zina kutafuta upande wa server na kurasa za 50
